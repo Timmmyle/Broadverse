@@ -47,6 +47,12 @@ export default function OAnQuanView({
   const [tossCandidate, setTossCandidate] = useState<1 | 2>(1);
   const [tossWinner, setTossWinner] = useState<1 | 2 | null>(null);
 
+  // Trạng thái Ô được đặt quân / rải sỏi / bốc / ăn sỏi để highlight
+  const [activeActionPit, setActiveActionPit] = useState<{
+    index: number;
+    type: "SOW" | "PICK" | "EAT" | "FEED" | "STOP";
+  } | null>(null);
+
   // Audio Context cho âm thanh Web Audio API
   const audioCtxRef = useRef<AudioContext | null>(null);
   const isBotThinkingRef = useRef<boolean>(false);
@@ -223,6 +229,10 @@ export default function OAnQuanView({
       setDisplayedP1Score(step.p1Score);
       setDisplayedP2Score(step.p2Score);
 
+      if (typeof step.pitIndex === "number") {
+        setActiveActionPit({ index: step.pitIndex, type: step.type });
+      }
+
       if (step.message) {
         setStatusMessage(step.message);
       }
@@ -246,6 +256,11 @@ export default function OAnQuanView({
 
     setGameState(finalState);
     setAnimating(false);
+
+    // Tắt highlight sau 1.2 giây khi lượt di chuyển hoàn tất
+    setTimeout(() => {
+      setActiveActionPit(null);
+    }, 1200);
 
     if (!finalState.isGameOver) {
       const nextTurnText =
@@ -578,9 +593,28 @@ export default function OAnQuanView({
           <div className="w-full flex items-center justify-between gap-2 sm:gap-4 my-2">
             {/* --- Quan Left Pit (Index 11) --- */}
             <div
-              className="w-24 sm:w-32 h-40 sm:h-52 rounded-l-full bg-gradient-to-r from-amber-950/90 to-amber-900/40 border-2 border-amber-600/60 flex flex-col items-center justify-between pt-4 pb-2 px-1 shadow-inner relative overflow-hidden"
+              className={`w-24 sm:w-32 h-40 sm:h-52 rounded-l-full flex flex-col items-center justify-between pt-4 pb-2 px-1 shadow-inner relative overflow-hidden transition-all duration-300 ${
+                activeActionPit?.index === 11
+                  ? activeActionPit.type === "SOW"
+                    ? "bg-gradient-to-r from-amber-900 via-amber-800 to-amber-700 border-4 border-amber-300 shadow-[0_0_35px_rgba(251,191,36,0.95)] scale-105 z-20"
+                    : activeActionPit.type === "EAT"
+                    ? "bg-gradient-to-r from-rose-950 via-rose-900 to-rose-800 border-4 border-rose-400 shadow-[0_0_35px_rgba(244,63,94,0.95)] scale-105 z-20 animate-bounce"
+                    : "bg-gradient-to-r from-amber-950/90 to-amber-900/40 border-2 border-amber-500 shadow-md"
+                  : "bg-gradient-to-r from-amber-950/90 to-amber-900/40 border-2 border-amber-600/60"
+              }`}
               title="Ô Quan Trái (Ô 11)"
             >
+              {activeActionPit?.index === 11 && activeActionPit.type === "SOW" && (
+                <div className="absolute top-2 right-2 bg-amber-400 text-black text-[10px] font-black px-2 py-0.5 rounded-full shadow-md animate-bounce z-30">
+                  +1 SỎI
+                </div>
+              )}
+              {activeActionPit?.index === 11 && activeActionPit.type === "EAT" && (
+                <div className="absolute top-2 right-2 bg-rose-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-md animate-pulse z-30">
+                  💥 ĂN QUAN!
+                </div>
+              )}
+
               <span className="translate-x-1.5 px-2 py-0.5 rounded-full bg-amber-950/90 border border-amber-500/50 text-[9.5px] sm:text-[11px] font-black text-amber-400 shadow-md tracking-wider">
                 QUAN A
               </span>
@@ -598,6 +632,8 @@ export default function OAnQuanView({
                   const pit = displayedBoard[idx];
                   const isSelectable = isMyTurnP2 && pit.stones > 0;
                   const isSelected = selectedPit === idx;
+                  const isHighlighted = activeActionPit?.index === idx;
+                  const highlightType = activeActionPit?.type;
 
                   return (
                     <div
@@ -606,13 +642,30 @@ export default function OAnQuanView({
                         if (isSelectable) setSelectedPit(isSelected ? null : idx);
                       }}
                       className={`h-20 sm:h-24 rounded-2xl border-2 flex flex-col items-center justify-between p-1.5 relative transition-all duration-200 cursor-pointer ${
-                        isSelected
+                        isHighlighted
+                          ? highlightType === "SOW"
+                            ? "bg-amber-500/40 border-amber-300 shadow-[0_0_25px_rgba(251,191,36,0.95)] scale-110 z-20"
+                            : highlightType === "EAT"
+                            ? "bg-rose-900/80 border-rose-400 shadow-[0_0_25px_rgba(244,63,94,0.95)] scale-110 z-20 animate-bounce"
+                            : "bg-cyan-900/80 border-cyan-300 shadow-[0_0_20px_rgba(6,182,212,0.85)] scale-105 z-20"
+                          : isSelected
                           ? "bg-cyan-900/60 border-cyan-400 shadow-[0_0_15px_rgba(6,182,212,0.6)] scale-105"
                           : isSelectable
                           ? "bg-slate-900/80 border-cyan-500/50 hover:bg-cyan-950/40 hover:border-cyan-400 shadow-md"
                           : "bg-slate-950/60 border-slate-800/80 opacity-90"
                       }`}
                     >
+                      {isHighlighted && highlightType === "SOW" && (
+                        <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-amber-400 text-black text-[9px] font-black px-2 py-0.5 rounded-full shadow-md animate-bounce z-30">
+                          +1 SỎI
+                        </div>
+                      )}
+                      {isHighlighted && highlightType === "EAT" && (
+                        <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-rose-500 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-md animate-pulse z-30">
+                          💥 ĂN!
+                        </div>
+                      )}
+
                       <span className="text-[9px] sm:text-[10px] font-mono text-cyan-400/70">
                         Ô {idx}
                       </span>
@@ -657,6 +710,8 @@ export default function OAnQuanView({
                   const pit = displayedBoard[idx];
                   const isSelectable = isMyTurnP1 && pit.stones > 0;
                   const isSelected = selectedPit === idx;
+                  const isHighlighted = activeActionPit?.index === idx;
+                  const highlightType = activeActionPit?.type;
 
                   return (
                     <div
@@ -665,13 +720,30 @@ export default function OAnQuanView({
                         if (isSelectable) setSelectedPit(isSelected ? null : idx);
                       }}
                       className={`h-20 sm:h-24 rounded-2xl border-2 flex flex-col items-center justify-between p-1.5 relative transition-all duration-200 cursor-pointer ${
-                        isSelected
+                        isHighlighted
+                          ? highlightType === "SOW"
+                            ? "bg-amber-500/40 border-amber-300 shadow-[0_0_25px_rgba(251,191,36,0.95)] scale-110 z-20"
+                            : highlightType === "EAT"
+                            ? "bg-rose-900/80 border-rose-400 shadow-[0_0_25px_rgba(244,63,94,0.95)] scale-110 z-20 animate-bounce"
+                            : "bg-amber-900/80 border-amber-300 shadow-[0_0_20px_rgba(245,158,11,0.85)] scale-105 z-20"
+                          : isSelected
                           ? "bg-amber-900/60 border-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.6)] scale-105"
                           : isSelectable
                           ? "bg-slate-900/80 border-amber-500/50 hover:bg-amber-950/40 hover:border-amber-400 shadow-md"
                           : "bg-slate-950/60 border-slate-800/80 opacity-90"
                       }`}
                     >
+                      {isHighlighted && highlightType === "SOW" && (
+                        <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-amber-400 text-black text-[9px] font-black px-2 py-0.5 rounded-full shadow-md animate-bounce z-30">
+                          +1 SỎI
+                        </div>
+                      )}
+                      {isHighlighted && highlightType === "EAT" && (
+                        <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-rose-500 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-md animate-pulse z-30">
+                          💥 ĂN!
+                        </div>
+                      )}
+
                       <span className="text-[9px] sm:text-[10px] font-mono text-amber-400/70">
                         Ô {idx}
                       </span>
@@ -713,12 +785,27 @@ export default function OAnQuanView({
 
             {/* --- Quan Right Pit (Index 5) --- */}
             <div
-              className="w-24 sm:w-32 h-40 sm:h-52 rounded-r-full bg-gradient-to-l from-amber-950/90 to-amber-900/40 border-2 border-amber-600/60 flex flex-col items-center justify-between pt-4 pb-2 px-1 shadow-inner relative overflow-hidden"
+              className={`w-24 sm:w-32 h-40 sm:h-52 rounded-r-full flex flex-col items-center justify-between pt-4 pb-2 px-1 shadow-inner relative overflow-hidden transition-all duration-300 ${
+                activeActionPit?.index === 5
+                  ? activeActionPit.type === "SOW"
+                    ? "bg-gradient-to-l from-amber-900 via-amber-800 to-amber-700 border-4 border-amber-300 shadow-[0_0_35px_rgba(251,191,36,0.95)] scale-105 z-20"
+                    : activeActionPit.type === "EAT"
+                    ? "bg-gradient-to-l from-rose-950 via-rose-900 to-rose-800 border-4 border-rose-400 shadow-[0_0_35px_rgba(244,63,94,0.95)] scale-105 z-20 animate-bounce"
+                    : "bg-gradient-to-l from-amber-950/90 to-amber-900/40 border-2 border-amber-500 shadow-md"
+                  : "bg-gradient-to-l from-amber-950/90 to-amber-900/40 border-2 border-amber-600/60"
+              }`}
               title="Ô Quan Phải (Ô 5)"
             >
-              <span className="-translate-x-1.5 px-2 py-0.5 rounded-full bg-amber-950/90 border border-amber-500/50 text-[9.5px] sm:text-[11px] font-black text-amber-400 shadow-md tracking-wider">
-                QUAN B
-              </span>
+              {activeActionPit?.index === 5 && activeActionPit.type === "SOW" && (
+                <div className="absolute top-2 left-2 bg-amber-400 text-black text-[10px] font-black px-2 py-0.5 rounded-full shadow-md animate-bounce z-30">
+                  +1 SỎI
+                </div>
+              )}
+              {activeActionPit?.index === 5 && activeActionPit.type === "EAT" && (
+                <div className="absolute top-2 left-2 bg-rose-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-md animate-pulse z-30">
+                  💥 ĂN QUAN!
+                </div>
+              )}
               {renderStonesInPit(displayedBoard[5])}
               <div className="text-xs sm:text-sm font-black text-amber-400 font-mono bg-black/50 px-2.5 py-0.5 rounded-full border border-amber-500/40">
                 {displayedBoard[5].stones + (displayedBoard[5].hasQuanBigStone ? 10 : 0)}

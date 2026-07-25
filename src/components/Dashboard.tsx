@@ -1460,8 +1460,13 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
             </button>
           )}
 
-          <button onClick={signOutUser} className="text-[#F3E5AB]/60 hover:text-red-400 p-1.5 transition">
-            <LogOut className="w-4 h-4" />
+          <button 
+            onClick={signOutUser} 
+            className="flex items-center gap-1.5 text-xs font-extrabold text-rose-400 hover:text-white bg-rose-950/60 hover:bg-rose-600 px-3 py-1.5 rounded-full border border-rose-500/40 transition shadow-md active:scale-95 cursor-pointer"
+            title="Đăng xuất khỏi tài khoản"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Đăng xuất</span>
           </button>
         </div>
       </header>
@@ -2562,6 +2567,24 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                   {upgradeSuccessMsg && <p className="text-xs text-green-400 font-mono mt-2">{upgradeSuccessMsg}</p>}
                 </div>
               )}
+
+              {/* Nút Đăng Xuất ở dưới cùng phần Cài Đặt */}
+              <div className="pixel-box-nested p-4 space-y-3 border border-rose-500/35 bg-gradient-to-r from-rose-950/40 via-[#1C1C18] to-[#141412]">
+                <h3 className="text-xs font-extrabold text-rose-400 uppercase flex items-center gap-1.5">
+                  <LogOut className="w-4 h-4 text-rose-400" />
+                  Đăng Xuất Tài Khoản
+                </h3>
+                <p className="text-[12px] text-[#F3E5AB]/75 leading-relaxed font-sans">
+                  Thoát phiên làm việc hiện tại và quay trở về màn hình Đăng Nhập hoặc Đăng Ký tài khoản mới.
+                </p>
+                <button
+                  onClick={signOutUser}
+                  className="w-full bg-gradient-to-r from-rose-600 to-red-700 hover:from-rose-500 hover:to-red-600 text-white text-xs font-black uppercase tracking-wider py-3.5 rounded-xl transition shadow-lg flex items-center justify-center gap-2 active:scale-98 cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                  Đăng Xuất Khỏi Hệ Thống
+                </button>
+              </div>
             </div>
           )}
 

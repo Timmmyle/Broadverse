@@ -64,16 +64,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(session.user);
           await syncUser();
         } else {
-          // Tự động tạo/đăng nhập tài khoản Khách để chuyển thẳng vào Dashboard trang chính
-          await loginGuest();
+          // Nếu đã chủ động Đăng xuất (explicit_logout = true), chuyển sang màn hình Login/Register
+          const isExplicitLogout = typeof window !== "undefined" && localStorage.getItem("explicit_logout") === "true";
+          if (!isExplicitLogout) {
+            await loginGuest();
+          } else {
+            setUser(null);
+            setProfile(null);
+          }
         }
       } catch (err) {
         console.error("Lỗi checkSession:", err);
-        try {
-          await loginGuest();
-        } catch (e) {
-          console.error("Lỗi loginGuest fallback:", e);
-        }
       } finally {
         setLoading(false);
       }
@@ -88,12 +89,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(session.user);
           await syncUser();
         } else if (event === "SIGNED_OUT") {
-          // Nếu người dùng vừa đăng xuất, chuyển ngay về tài khoản Khách và vào sảnh chính
-          try {
-            await loginGuest();
-          } catch (e) {
-            console.error("Lỗi loginGuest sau khi đăng xuất:", e);
-          }
+          setUser(null);
+          setProfile(null);
         }
         setLoading(false);
       }
@@ -104,16 +101,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Đăng nhập nhanh chế độ khách (Guest Anonymous Auth)
+  // Đăng nhập Khách (Xóa cờ explicit_logout nếu có)
   const loginGuest = async () => {
     setLoading(true);
     try {
-      localStorage.removeItem("explicit_logout");
-      const { error } = await supabase.auth.signInAnonymously();
-      if (error) throw error;
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("explicit_logout");
+      }
+      const res = await fetch("/api/auth/guest", { method: "POST" });
+      if (!res.ok) throw new Error("Tạo tài khoản khách thất bại");
+      const data = await res.json();
+
+      if (data.session) {
+        await supabase.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+        });
+        setUser(data.session.user);
+        setProfile(data.user);
+      }
     } catch (error) {
       console.error("Lỗi đăng nhập Khách:", error);
-      showAlert("Đăng nhập Khách thất bại, vui lòng thử lại!");
     } finally {
       setLoading(false);
     }

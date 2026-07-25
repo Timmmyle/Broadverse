@@ -164,21 +164,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  // Đăng xuất và tự động trở lại Sảnh chính (Dashboard) bằng tài khoản Khách
+  // Đăng xuất và chuyển thẳng về màn hình Đăng Nhập / Tạo Tài Khoản (LoginScreen)
   const signOutUser = async () => {
     setLoading(true);
     try {
-      localStorage.removeItem("explicit_logout");
+      if (typeof window !== "undefined") {
+        localStorage.setItem("explicit_logout", "true");
+      }
       const { error } = await supabase.auth.signOut();
       if (error) console.error("Lỗi signOut:", error);
-      await loginGuest();
+      setUser(null);
+      setProfile(null);
     } catch (error) {
       console.error("Lỗi đăng xuất:", error);
-      try {
-        await loginGuest();
-      } catch (e) {
-        console.error(e);
-      }
     } finally {
       setLoading(false);
     }

@@ -61,16 +61,19 @@ export async function POST() {
           },
         });
       } else {
+        // Cập nhật lastActiveAt để đánh dấu người dùng vẫn đang hoạt động
+        const updateData: any = { lastActiveAt: new Date() };
+
         // Nếu đã tồn tại, kiểm tra và tự động hết hạn Premium nếu quá hạn (dùng Coin mua 3 ngày)
         if (profile.isPremium && profile.premiumUntil && new Date() > new Date(profile.premiumUntil)) {
-          profile = await prisma.user.update({
-            where: { id: user.id },
-            data: {
-              isPremium: false,
-              premiumUntil: null
-            }
-          });
+          updateData.isPremium = false;
+          updateData.premiumUntil = null;
         }
+
+        profile = await prisma.user.update({
+          where: { id: user.id },
+          data: updateData,
+        });
       }
     }
 

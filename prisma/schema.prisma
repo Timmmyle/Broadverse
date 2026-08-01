@@ -39,6 +39,8 @@ model User {
   lastClaimedEventWin3  DateTime?                         // Thời gian cuối nhận thưởng NV Thắng 3 trận
   lastClaimedEventPlay5 DateTime?                         // Thời gian cuối nhận thưởng NV Chơi 5 trận
   createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt @default(now())
+  lastActiveAt          DateTime @default(now())
   claimedDiscordReward  Boolean  @default(false)
 
 

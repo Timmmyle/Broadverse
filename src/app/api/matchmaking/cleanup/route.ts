@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { cleanupInactiveGuestUsers } from "@/lib/userCleanup";
 import { NextResponse } from "next/server";
 
 export async function GET(req: Request) {
@@ -105,9 +106,19 @@ export async function GET(req: Request) {
       deletedAbandonedCount = delAbandoned.count;
     }
 
+    // 4. Xóa tự động các tài khoản Guest không hoạt động (>7 ngày)
+    let deletedGuestCount = 0;
+    try {
+      const guestCleanupResult = await cleanupInactiveGuestUsers(7);
+      deletedGuestCount = guestCleanupResult.deletedCount;
+    } catch (guestErr) {
+      console.error("[CRON CLEANUP] Lỗi khi xóa tài khoản Guest không hoạt động:", guestErr);
+    }
+
     return NextResponse.json({
       success: true,
-      message: `Đã dọn dẹp ${queueResult.count} hàng chờ ghép trận, đã xóa ${deletedFinishedCount} trận đã kết thúc (>2h) và ${deletedAbandonedCount} trận bỏ hoang (>30p).`,
+      message: `Đã dọn dẹp ${queueResult.count} hàng chờ ghép trận, xóa ${deletedFinishedCount} trận đã kết thúc (>2h), ${deletedAbandonedCount} trận bỏ hoang (>30p) và ${deletedGuestCount} tài khoản Guest không hoạt động (>7 ngày).`,
+      deletedGuestCount,
     });
   } catch (error: any) {
     console.error("Lỗi dọn dẹp hệ thống:", error);

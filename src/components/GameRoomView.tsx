@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import { QRCodeSVG } from "qrcode.react";
+import { sound } from "@/lib/sound";
 
 interface GameRoomViewProps {
   gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN";
@@ -596,10 +597,11 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
     let outcome: "WIN" | "LOSE" | "DRAW" = "DRAW";
     if (finishedRoom.winnerId === profile.id) {
       outcome = "WIN";
-      // Bắn confetti chúc mừng
+      sound.playWin();
       confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
     } else if (finishedRoom.winnerId) {
       outcome = "LOSE";
+      sound.playLose();
     }
 
     // Ước tính phần thưởng nhận được (sẽ được sync lại sau khi fetch profile mới)
@@ -719,6 +721,7 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
       if (won) {
         setLocalStatus("FINISHED");
         setLocalWinner("PLAYER");
+        sound.playWin();
         confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
         setTimeout(() => {
           setGameResult({

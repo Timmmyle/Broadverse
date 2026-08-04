@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import { X, ShieldAlert, Check, Swords, Info, AlertTriangle } from "lucide-react";
+import { sound } from "@/lib/sound";
 
 export interface ConfirmOptions {
   title?: string;
@@ -36,6 +37,7 @@ export function AlertProvider({ children }: { children: React.ReactNode }) {
   }, [alertOpen]);
 
   const showAlert = (msg: string) => {
+    sound.playNotification();
     if (isAlertOpenRef.current || confirmOpen) {
       queueRef.current.push(msg);
     } else {
@@ -46,6 +48,7 @@ export function AlertProvider({ children }: { children: React.ReactNode }) {
   };
 
   const showConfirm = (options: ConfirmOptions) => {
+    sound.playNotification();
     setConfirmConfig(options);
     setConfirmOpen(true);
   };

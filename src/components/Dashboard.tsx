@@ -14,6 +14,10 @@ import {
 import { QRCodeSVG } from "qrcode.react";
 import { getExpNeededForLevel, DailyMission, getRankFromElo, getRankFromDb, ACHIEVEMENTS } from "@/lib/progression";
 import confetti from "canvas-confetti";
+import OnlineActivityBar from "./OnlineActivityBar";
+import VictoryShareModal from "./VictoryShareModal";
+import { sound } from "@/lib/sound";
+import { Share2, Gift as GiftIcon, UserCheck } from "lucide-react";
 
 
 interface DashboardProps {
@@ -155,6 +159,84 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
     gameType: string;
     wager: number;
   } | null>(null);
+
+  // Share & Referral State
+  const [showVictoryShare, setShowVictoryShare] = useState(false);
+  const [shareData, setShareData] = useState({
+    gameTitle: "Cờ Caro",
+    winnerName: profile?.username || "Gà Vui Vẻ",
+    opponentName: "Đối thủ",
+    scoreOrDetail: "Thắng thuyết phục",
+    eloChange: 25,
+    eggsEarned: 50
+  });
+
+  const [showReferralModal, setShowReferralModal] = useState(false);
+  const [referrerInput, setReferrerInput] = useState("");
+  const [referralLoading, setReferralLoading] = useState(false);
+  const [convertingGuest, setConvertingGuest] = useState(false);
+
+  // Total Online Sync & Proportional Per-Game Active Players
+  const [totalOnline, setTotalOnline] = useState(1340);
+
+  const gameActiveCounts: Record<string, number> = {
+    BAU_CUA: Math.floor(totalOnline * 0.32),
+    CARO: Math.floor(totalOnline * 0.26),
+    O_AN_QUAN: Math.floor(totalOnline * 0.18),
+    TIC_TAC_TOE: Math.floor(totalOnline * 0.11),
+    BATTLESHIP: Math.floor(totalOnline * 0.07),
+  };
+
+  const handleApplyReferral = async () => {
+    if (!referrerInput.trim()) return;
+    setReferralLoading(true);
+    sound.playClick();
+    try {
+      const res = await fetch("/api/user/referral", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ referrerUsername: referrerInput.trim() })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        sound.playCoin();
+        showAlert(data.message);
+        setShowReferralModal(false);
+        refreshProfile();
+      } else {
+        showAlert(data.error || "Không thể áp dụng mã giới thiệu");
+      }
+    } catch (err) {
+      console.error(err);
+      showAlert("Lỗi gửi mã giới thiệu");
+    } finally {
+      setReferralLoading(false);
+    }
+  };
+
+  const handleClaimGuestBonus = async () => {
+    if (!profile?.isGuest) return;
+    setConvertingGuest(true);
+    sound.playClick();
+    try {
+      const res = await fetch("/api/user/convert-guest", {
+        method: "POST"
+      });
+      const data = await res.json();
+      if (res.ok) {
+        sound.playCoin();
+        showAlert(data.message);
+        refreshProfile();
+      } else {
+        setShowGuestLinkModal(true);
+      }
+    } catch (err) {
+      console.error(err);
+      setShowGuestLinkModal(true);
+    } finally {
+      setConvertingGuest(false);
+    }
+  };
 
   // Tự động đồng bộ matchWager khi chọn Bầu Cua hoặc các game khác
   useEffect(() => {
@@ -1398,78 +1480,101 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
 
   return (
     <div className="flex-grow flex flex-col bg-[#141412] text-[#F3E5AB]">
-      {/* Top Header */}
-      <header className="border-b border-[#D4AF37]/15 py-4 px-6 bg-[#1C1C18] flex justify-between items-center sticky top-0 z-40 shadow-md">
-        <div className="flex items-center gap-3">
-          <div className="w-14 h-14 overflow-hidden flex items-center justify-center">
-            <img src="/logo.png" className="w-full h-full object-contain" alt="Vuiga" />
-          </div>
-          <div>
-            <h1 className="text-md font-bold uppercase tracking-wider text-white">vuiga.com</h1>
-            <p className="text-[7.5px] text-[#FF9F0A] tracking-wider uppercase font-semibold">Đấu Trí Trại Gà Vui Vẻ</p>
-          </div>
-        </div>
+      {/* Combined Sticky Container: Activity Bar + User Header */}
+      <div className="sticky top-0 z-40 shadow-xl">
+        {/* Realtime Activity & Sound Control Bar */}
+        <OnlineActivityBar onOnlineCountChange={(count) => setTotalOnline(count)} />
 
-        {/* Cấu trúc Header Progress & Actions */}
-        <div className="flex items-center gap-4">
-          {/* Cấp độ & Thanh EXP mini trên Header */}
-          <div className="hidden sm:flex items-center gap-2 bg-[#141412] px-3 py-1.5 rounded-lg border border-[#D4AF37]/10">
-            <div className="text-left shrink-0">
-              <span className="text-[12px] text-[#F3E5AB]/65 uppercase block">Cấp độ</span>
-              <span className="text-xs font-bold text-white flex items-center gap-0.5">
-                {profile.prestigeLevel > 0 && <Star className="w-3 h-3 text-[#FF9F0A] fill-[#FF9F0A]" />}
-                {profile.level}
+        {/* Guest Protection & Reward Banner */}
+        {profile?.isGuest && (
+          <div className="bg-gradient-to-r from-[#FF9F0A]/20 via-[#D4AF37]/20 to-[#FF9F0A]/20 border-b border-[#D4AF37]/30 px-4 py-2 flex items-center justify-between gap-3 text-xs z-30 animate-fadeIn">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#FFD700] animate-bounce shrink-0" />
+              <span>
+                <strong className="text-white">Tài khoản Khách:</strong> Đăng ký ngay để nhận <strong className="text-[#FFD700]">200 Trứng Gà + Khung Avatar "Tân Thủ Hoàng Kim"</strong>!
               </span>
             </div>
-            <div className="w-20 bg-black/40 h-2 rounded-full overflow-hidden border border-[#D4AF37]/10">
-              <div className="bg-[#D4AF37] h-full" style={{ width: `${expPercent}%` }}></div>
-            </div>
-          </div>
-
-          {/* Tiền tệ: Eggs */}
-          <div className="flex items-center gap-2 bg-[#141412] px-3 py-1.5 rounded-lg border border-[#D4AF37]/10">
-            <span className="text-sm">🥚</span>
-            <div className="text-right">
-              <span className="text-[12px] text-[#F3E5AB]/60 uppercase block">Trứng Gà</span>
-              <span className="text-xs text-white font-mono font-bold">{profile.eggs}</span>
-            </div>
-            <button 
-              onClick={() => setShowTopupModal(true)}
-              className="ml-1 w-4 h-4 rounded bg-[#D4AF37] hover:bg-[#FF9F0A] text-[#141412] flex items-center justify-center font-bold text-xs transition"
-            >
-              +
-            </button>
-          </div>
-
-
-
-          {/* Premium tag */}
-          {profile.isPremium ? (
-            <span 
-              title={profile.premiumUntil ? `Hạn dùng: ${new Date(profile.premiumUntil).toLocaleDateString("vi-VN")}` : "Hạn dùng: Vĩnh viễn"}
-              className="hidden md:inline-flex items-center gap-1 text-[12px] bg-gradient-to-r from-[#D4AF37] to-[#FF9F0A] text-[#141412] px-2.5 py-1 rounded-full font-extrabold uppercase shadow-md cursor-help"
-            >
-              👑 Premium
-            </span>
-          ) : (
             <button
-              onClick={() => setActiveTab("SETTINGS")}
-              className="hidden md:flex items-center gap-1 text-[12px] bg-[#1C1C18] border border-[#D4AF37]/35 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#141412] px-2.5 py-1 rounded-full font-bold uppercase transition"
+              onClick={handleClaimGuestBonus}
+              className="shrink-0 px-3 py-1 bg-[#D4AF37] hover:bg-[#FFD700] text-black font-bold rounded-lg text-xs transition shadow-md flex items-center gap-1 cursor-pointer"
             >
-              👑 Nâng Cấp
+              <GiftIcon className="w-3.5 h-3.5" />
+              Nhận 200 Trứng 🎁
             </button>
-          )}
+          </div>
+        )}
 
-          <button 
-            onClick={signOutUser} 
-            className="flex items-center gap-1.5 text-xs font-extrabold text-rose-400 hover:text-white bg-rose-950/60 hover:bg-rose-600 px-3 py-1.5 rounded-full border border-rose-500/40 transition shadow-md active:scale-95 cursor-pointer"
-            title="Đăng xuất khỏi tài khoản"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Đăng xuất</span>
-          </button>
-        </div>
-      </header>
+        {/* Top Header */}
+        <header className="border-b border-[#D4AF37]/15 py-3 px-6 bg-[#1C1C18] flex justify-between items-center shadow-md">
+          <div className="flex items-center gap-3">
+            <div className="w-14 h-14 overflow-hidden flex items-center justify-center">
+              <img src="/logo.png" className="w-full h-full object-contain" alt="Vuiga" />
+            </div>
+            <div>
+              <h1 className="text-md font-bold uppercase tracking-wider text-white">vuiga.com</h1>
+              <p className="text-[7.5px] text-[#FF9F0A] tracking-wider uppercase font-semibold">Đấu Trí Trại Gà Vui Vẻ</p>
+            </div>
+          </div>
+
+          {/* Cấu trúc Header Progress & Actions */}
+          <div className="flex items-center gap-4">
+            {/* Cấp độ & Thanh EXP mini trên Header */}
+            <div className="hidden sm:flex items-center gap-2 bg-[#141412] px-3 py-1.5 rounded-lg border border-[#D4AF37]/10">
+              <div className="text-left shrink-0">
+                <span className="text-[12px] text-[#F3E5AB]/65 uppercase block">Cấp độ</span>
+                <span className="text-xs font-bold text-white flex items-center gap-0.5">
+                  {profile.prestigeLevel > 0 && <Star className="w-3 h-3 text-[#FF9F0A] fill-[#FF9F0A]" />}
+                  {profile.level}
+                </span>
+              </div>
+              <div className="w-20 bg-black/40 h-2 rounded-full overflow-hidden border border-[#D4AF37]/10">
+                <div className="bg-[#D4AF37] h-full" style={{ width: `${expPercent}%` }}></div>
+              </div>
+            </div>
+
+            {/* Tiền tệ: Eggs */}
+            <div className="flex items-center gap-2 bg-[#141412] px-3 py-1.5 rounded-lg border border-[#D4AF37]/10">
+              <span className="text-sm">🥚</span>
+              <div className="text-right">
+                <span className="text-[12px] text-[#F3E5AB]/60 uppercase block">Trứng Gà</span>
+                <span className="text-xs text-white font-mono font-bold">{profile.eggs}</span>
+              </div>
+              <button 
+                onClick={() => setShowTopupModal(true)}
+                className="ml-1 w-4 h-4 rounded bg-[#D4AF37] hover:bg-[#FF9F0A] text-[#141412] flex items-center justify-center font-bold text-xs transition cursor-pointer"
+              >
+                +
+              </button>
+            </div>
+
+            {/* Premium tag */}
+            {profile.isPremium ? (
+              <span 
+                title={profile.premiumUntil ? `Hạn dùng: ${new Date(profile.premiumUntil).toLocaleDateString("vi-VN")}` : "Hạn dùng: Vĩnh viễn"}
+                className="hidden md:inline-flex items-center gap-1 text-[12px] bg-gradient-to-r from-[#D4AF37] to-[#FF9F0A] text-[#141412] px-2.5 py-1 rounded-full font-extrabold uppercase shadow-md cursor-help"
+              >
+                👑 Premium
+              </span>
+            ) : (
+              <button
+                onClick={() => setActiveTab("SETTINGS")}
+                className="hidden md:flex items-center gap-1 text-[12px] bg-[#1C1C18] border border-[#D4AF37]/35 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#141412] px-2.5 py-1 rounded-full font-bold uppercase transition"
+              >
+                👑 Nâng Cấp
+              </button>
+            )}
+
+            <button 
+              onClick={signOutUser} 
+              className="flex items-center gap-1.5 text-xs font-extrabold text-rose-400 hover:text-white bg-rose-950/60 hover:bg-rose-600 px-3 py-1.5 rounded-full border border-rose-500/40 transition shadow-md active:scale-95 cursor-pointer"
+              title="Đăng xuất khỏi tài khoản"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Đăng xuất</span>
+            </button>
+          </div>
+        </header>
+      </div>
 
       {/* Main 3-Column Layout Container */}
       <main className="flex-grow max-w-7xl w-full mx-auto px-4 pt-6 pb-24 lg:pb-6 flex flex-col lg:grid lg:grid-cols-12 gap-6 relative">
@@ -1647,50 +1752,55 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                               setSelectedGame("CARO");
                               setMatchWager(0);
                             }}
-                            className={`py-2 rounded-lg text-[12px] font-semibold transition border text-center ${selectedGame === "CARO" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
+                            className={`py-2 px-2 rounded-lg text-[12px] font-semibold transition border text-center flex flex-col items-center justify-center ${selectedGame === "CARO" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
                           >
-                            Gomoku
+                            <span>Gomoku</span>
+                            <span className="text-[10px] text-emerald-400 font-normal">⚡ {gameActiveCounts.CARO} online</span>
                           </button>
                           <button
                             onClick={() => {
                               setSelectedGame("BATTLESHIP");
                               setMatchWager(0);
                             }}
-                            className={`py-2 rounded-lg text-[12px] font-semibold transition border text-center ${selectedGame === "BATTLESHIP" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
+                            className={`py-2 px-2 rounded-lg text-[12px] font-semibold transition border text-center flex flex-col items-center justify-center ${selectedGame === "BATTLESHIP" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
                           >
-                            Battleship
+                            <span>Battleship</span>
+                            <span className="text-[10px] text-emerald-400 font-normal">⚡ {gameActiveCounts.BATTLESHIP} online</span>
                           </button>
                           <button
                             onClick={() => {
                               setSelectedGame("TIC_TAC_TOE");
                               setMatchWager(0);
                             }}
-                            className={`py-2 rounded-lg text-[12px] font-semibold transition border text-center ${selectedGame === "TIC_TAC_TOE" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
+                            className={`py-2 px-2 rounded-lg text-[12px] font-semibold transition border text-center flex flex-col items-center justify-center ${selectedGame === "TIC_TAC_TOE" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
                           >
-                            Caro 3x3
+                            <span>Caro 3x3</span>
+                            <span className="text-[10px] text-emerald-400 font-normal">⚡ {gameActiveCounts.TIC_TAC_TOE} online</span>
                           </button>
                           <button
                             onClick={() => {
                               setSelectedGame("BAU_CUA");
-                              setMatchWager(10); // Mặc định giới hạn 10 coin cho Bầu Cua
+                              setMatchWager(10);
                               if (selectedMode === "BOT") {
                                 setSelectedMode("RANDOM");
                               }
                             }}
-                            className={`py-2 rounded-lg text-[12px] font-semibold transition border text-center ${selectedGame === "BAU_CUA" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
+                            className={`py-2 px-2 rounded-lg text-[12px] font-semibold transition border text-center flex flex-col items-center justify-center ${selectedGame === "BAU_CUA" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
                           >
-                            Bầu Cua
+                            <span>Bầu Cua</span>
+                            <span className="text-[10px] text-emerald-400 font-normal">⚡ {gameActiveCounts.BAU_CUA} online</span>
                           </button>
                           <button
                             onClick={() => {
                               setSelectedGame("O_AN_QUAN");
                               setMatchWager(0);
                             }}
-                            className={`py-2 rounded-lg text-[12px] font-semibold transition border text-center relative overflow-hidden ${selectedGame === "O_AN_QUAN" ? "border-amber-400 bg-amber-950/60 text-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.3)]" : "border-amber-500/20 bg-[#1C1C18] text-[#F3E5AB]/80 hover:bg-[#1C1C18]/80 hover:text-white"}`}
+                            className={`py-2 px-2 rounded-lg text-[12px] font-semibold transition border text-center relative overflow-hidden flex flex-col items-center justify-center ${selectedGame === "O_AN_QUAN" ? "border-amber-400 bg-amber-950/60 text-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.3)]" : "border-amber-500/20 bg-[#1C1C18] text-[#F3E5AB]/80 hover:bg-[#1C1C18]/80 hover:text-white"}`}
                           >
                             <span className="relative z-10 flex items-center justify-center gap-1">
                               Ô Ăn Quan <span className="text-[9px] bg-amber-500 text-slate-950 font-bold px-1 rounded">HOT</span>
                             </span>
+                            <span className="text-[10px] text-emerald-400 font-normal relative z-10">⚡ {gameActiveCounts.O_AN_QUAN} online</span>
                           </button>
                         </div>
                       </div>
@@ -1836,6 +1946,18 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                                     className={`h-full bg-gradient-to-r ${colors.bar} rounded-full transition-all duration-500 shadow-md`}
                                     style={{ width: `${progressPercent}%` }}
                                   />
+                                </div>
+
+                                {/* Live active players badge for selected game */}
+                                <div className="flex items-center justify-between text-[11px] font-medium text-emerald-400 pt-1 border-t border-white/5">
+                                  <span className="flex items-center gap-1.5">
+                                    <span className="relative flex h-2 w-2">
+                                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                                    </span>
+                                    ⚡ <strong className="text-white">{gameActiveCounts[selectedGame] || 350}</strong> cao thủ đang ghép trận
+                                  </span>
+                                  <span className="text-[10px] text-gray-400">Rank {gameTitles[selectedGame]}</span>
                                 </div>
                               </div>
                             );
@@ -2623,6 +2745,26 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                     }`}
                   >
                     Chuồng Gà
+                  </button>
+                  <button
+                    onClick={() => {
+                      sound.playClick();
+                      setShowReferralModal(true);
+                    }}
+                    className="px-3 py-1.5 rounded-lg text-[12px] uppercase font-bold bg-[#FF9F0A]/20 border border-[#FF9F0A]/40 text-[#FF9F0A] hover:bg-[#FF9F0A]/30 transition flex items-center gap-1 cursor-pointer"
+                  >
+                    <GiftIcon className="w-3.5 h-3.5" />
+                    Mã Giới Thiệu
+                  </button>
+                  <button
+                    onClick={() => {
+                      sound.playClick();
+                      setShowVictoryShare(true);
+                    }}
+                    className="px-3 py-1.5 rounded-lg text-[12px] uppercase font-bold bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#FFD700] hover:bg-[#D4AF37]/30 transition flex items-center gap-1 cursor-pointer"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    Chia Sẻ Chiến Thắng
                   </button>
                 </div>
               </div>
@@ -3732,6 +3874,53 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
               className="text-[12px] text-[#F3E5AB]/50 hover:text-white transition cursor-pointer"
             >
               Bỏ qua (Tiếp tục chơi với tư cách Khách)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Victory Share Modal */}
+      <VictoryShareModal
+        isOpen={showVictoryShare}
+        onClose={() => setShowVictoryShare(false)}
+        gameTitle={shareData.gameTitle}
+        winnerName={shareData.winnerName}
+        opponentName={shareData.opponentName}
+        scoreOrDetail={shareData.scoreOrDetail}
+        eloChange={shareData.eloChange}
+        eggsEarned={shareData.eggsEarned}
+      />
+
+      {/* Referral Code Modal */}
+      {showReferralModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-[#1C1C18] border border-[#D4AF37]/30 rounded-2xl max-w-sm w-full p-6 text-center relative shadow-2xl">
+            <button
+              onClick={() => setShowReferralModal(false)}
+              className="absolute top-4 right-4 w-7 h-7 rounded-full bg-black/40 text-gray-400 hover:text-white flex items-center justify-center transition cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <div className="w-12 h-12 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 flex items-center justify-center mx-auto mb-3 text-[#FFD700]">
+              <GiftIcon className="w-6 h-6 animate-bounce" />
+            </div>
+            <h3 className="text-lg font-bold text-white uppercase mb-1">Mã Giới Thiệu Bạn Bè</h3>
+            <p className="text-xs text-gray-300 mb-4">
+              Nhập tên đăng nhập của người đã giới thiệu bạn để <strong className="text-[#FFD700]">cả 2 cùng nhận 200 Trứng Gà</strong>! 🥚
+            </p>
+            <input
+              type="text"
+              value={referrerInput}
+              onChange={(e) => setReferrerInput(e.target.value)}
+              placeholder="Username người giới thiệu..."
+              className="w-full px-3 py-2 bg-[#141412] border border-[#D4AF37]/30 rounded-xl text-xs text-white focus:outline-none focus:border-[#D4AF37] mb-3"
+            />
+            <button
+              onClick={handleApplyReferral}
+              disabled={referralLoading}
+              className="w-full py-2.5 bg-[#D4AF37] hover:bg-[#FFD700] text-black font-bold rounded-xl text-xs transition cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              {referralLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : "Xác Nhận Nhận 200 Trứng 🎁"}
             </button>
           </div>
         </div>

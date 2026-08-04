@@ -7,6 +7,7 @@ import {
   ArrowLeft, Users, Trophy, Coins, RotateCcw, Swords, Plus, LogOut, Check, HelpCircle, Copy, Clock
 } from "lucide-react";
 import confetti from "canvas-confetti";
+import { sound } from "@/lib/sound";
 
 // Các linh vật Bầu Cua và Emoji tương ứng (lưu bằng id từ "1" tới "6" để tối ưu hóa lưu trữ DB)
 const ANIMALS = [
@@ -252,6 +253,7 @@ export default function BauCuaView({ mode, details, profile, onBack, refreshProf
   const handleBetLocal = (animalId: string) => {
     if (board?.status !== "BETTING") return;
 
+    sound.playCoin();
     const currentTotal = Object.values(localBets).reduce((a, b) => a + b, 0);
     const limit = board.betLimit > 0 ? board.betLimit : Infinity;
 
@@ -443,6 +445,7 @@ export default function BauCuaView({ mode, details, profile, onBack, refreshProf
   };
 
   const handleRollDice = async () => {
+    sound.playDice();
     try {
       const res = await fetch("/api/match/baucua", {
         method: "POST",

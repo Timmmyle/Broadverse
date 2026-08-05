@@ -10,6 +10,7 @@ import { SHOP_ITEMS } from "@/lib/shopItems";
 import BattleshipView from "./BattleshipView";
 import BauCuaView from "./BauCuaView";
 import OAnQuanView from "./OAnQuanView";
+import WerewolfView from "./WerewolfView";
 import { 
   ArrowLeft, Swords, Award, AlertTriangle, Clock, RefreshCw, Copy, Check, Coins
 } from "lucide-react";
@@ -19,7 +20,7 @@ import { sound } from "@/lib/sound";
 import { useLanguage } from "@/lib/i18n";
 
 interface GameRoomViewProps {
-  gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN";
+  gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF";
   mode: "BOT" | "FRIEND" | "RANDOM";
   details: {
     roomId?: string;
@@ -101,6 +102,18 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
   };
 
   if (!profile) return null;
+
+  if (gameType === "WEREWOLF") {
+    return (
+      <WerewolfView
+        mode={mode}
+        details={details}
+        profile={profile}
+        onBack={onBack}
+        refreshProfile={refreshProfile}
+      />
+    );
+  }
 
   if (gameType === "BAU_CUA") {
     return (

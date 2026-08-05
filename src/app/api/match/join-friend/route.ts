@@ -27,10 +27,10 @@ export async function POST(req: Request) {
       return NextResponse.json(room);
     }
 
-    const isBauCua = room.gameType === "BAU_CUA";
+    const isMultiplayerRoom = room.gameType === "BAU_CUA" || room.gameType === "WEREWOLF";
 
     // Kiểm tra xem đã có trong phòng chưa
-    if (isBauCua) {
+    if (isMultiplayerRoom) {
       if (room.playerOId === playerId || room.player3Id === playerId || room.player4Id === playerId) {
         return NextResponse.json(room);
       }
@@ -55,23 +55,23 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Không tìm thấy hồ sơ người chơi" }, { status: 404 });
     }
 
-    if (!isBauCua && profile.eggs < room.wager) {
+    if (room.gameType !== "BAU_CUA" && profile.eggs < room.wager) {
       return NextResponse.json({ error: "Bạn không đủ Trứng để tham gia mức cược của phòng này" }, { status: 400 });
     }
-    if (isBauCua && profile.eggs < 1) {
+    if (room.gameType === "BAU_CUA" && profile.eggs < 1) {
       return NextResponse.json({ error: "Bạn cần ít nhất 1 Coin để tham gia phòng Bầu Cua" }, { status: 400 });
     }
 
     // Thực hiện transaction: Khóa eggs người tham gia, gán vào playerO, đổi status thành PLAYING và random lượt đi đầu (nếu không phải Bầu Cua)
     const updatedRoom = await prisma.$transaction(async (tx) => {
-      if (!isBauCua && room.wager > 0) {
+      if (room.gameType !== "BAU_CUA" && room.wager > 0) {
         await tx.user.update({
           where: { id: playerId },
           data: { eggs: { decrement: room.wager } },
         });
       }
 
-      if (isBauCua) {
+      if (isMultiplayerRoom) {
         let joinField: "playerOId" | "player3Id" | "player4Id" | null = null;
         if (!room.playerOId) joinField = "playerOId";
         else if (!room.player3Id) joinField = "player3Id";
@@ -81,18 +81,35 @@ export async function POST(req: Request) {
           throw new Error("ROOM_FULL");
         }
 
-        let boardObj: any = { players: [], status: "WAITING", betLimit: room.wager, bets: {}, dice: [], history: [] };
+        let boardObj: any = {};
         try {
           boardObj = JSON.parse(room.board);
         } catch (e) {}
 
-        if (!boardObj.players.some((p: any) => p.id === playerId)) {
-          boardObj.players.push({
-            id: playerId,
-            username: profile.username,
-            avatarUrl: profile.avatarUrl,
-            ready: false
-          });
+        if (room.gameType === "WEREWOLF") {
+          if (!boardObj.players) boardObj.players = [];
+          if (!boardObj.players.some((p: any) => p.id === playerId)) {
+            boardObj.players.push({
+              id: playerId,
+              username: profile.username,
+              avatar: profile.avatarUrl || "avatar_chicken.png",
+              isBot: false,
+              alive: true,
+              ready: false,
+              marked: false
+            });
+          }
+        } else {
+          // Bầu cua
+          if (!boardObj.players) boardObj.players = [];
+          if (!boardObj.players.some((p: any) => p.id === playerId)) {
+            boardObj.players.push({
+              id: playerId,
+              username: profile.username,
+              avatarUrl: profile.avatarUrl,
+              ready: false
+            });
+          }
         }
 
         return await tx.gameRoom.update({

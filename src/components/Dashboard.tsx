@@ -22,7 +22,7 @@ import { useLanguage } from "@/lib/i18n";
 
 
 interface DashboardProps {
-  onSelectGame: (game: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN", mode: "BOT" | "FRIEND" | "RANDOM", details: any) => void;
+  onSelectGame: (game: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF", mode: "BOT" | "FRIEND" | "RANDOM", details: any) => void;
 }
 
 export default function Dashboard({ onSelectGame }: DashboardProps) {
@@ -84,7 +84,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
   // State tìm kiếm trận ngẫu nhiên
   const [matchmaking, setMatchmaking] = useState<{
     active: boolean;
-    gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN";
+    gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF";
     wager: number;
   } | null>(null);
 
@@ -110,7 +110,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
   const [cashError, setCashError] = useState("");
 
   // Game Options
-  const [selectedGame, setSelectedGame] = useState<"TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN">("CARO");
+  const [selectedGame, setSelectedGame] = useState<"TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF">("CARO");
   const [selectedMode, setSelectedMode] = useState<"BOT" | "FRIEND" | "RANDOM">("BOT");
   const [botDifficulty, setBotDifficulty] = useState<"RANDOM" | "EASY" | "HARD">("EASY");
   const [matchWager, setMatchWager] = useState<number>(0);
@@ -182,9 +182,10 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
   const [totalOnline, setTotalOnline] = useState(1340);
 
   const gameActiveCounts: Record<string, number> = {
-    BAU_CUA: Math.floor(totalOnline * 0.32),
-    CARO: Math.floor(totalOnline * 0.26),
-    O_AN_QUAN: Math.floor(totalOnline * 0.18),
+    BAU_CUA: Math.floor(totalOnline * 0.28),
+    CARO: Math.floor(totalOnline * 0.24),
+    O_AN_QUAN: Math.floor(totalOnline * 0.16),
+    WEREWOLF: Math.floor(totalOnline * 0.14),
     TIC_TAC_TOE: Math.floor(totalOnline * 0.11),
     BATTLESHIP: Math.floor(totalOnline * 0.07),
   };
@@ -956,6 +957,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
     else if (game === "BATTLESHIP") elo = profile?.eloBattleship ?? 100;
     else if (game === "BAU_CUA") elo = profile?.eloBauCua ?? 100;
     else if (game === "O_AN_QUAN") elo = (profile as any)?.eloOAnQuan ?? 100;
+    else if (game === "WEREWOLF") elo = (profile as any)?.eloWerewolf ?? 100;
     return { elo, rank: getRankFromElo(elo, lang) };
   };
 
@@ -1950,6 +1952,21 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                             </span>
                             <span className="text-[10px] text-emerald-400 font-normal relative z-10">⚡ {gameActiveCounts.O_AN_QUAN} online</span>
                           </button>
+                          <button
+                            onClick={() => {
+                              setSelectedGame("WEREWOLF");
+                              setMatchWager(0);
+                              if (selectedMode === "RANDOM") {
+                                setSelectedMode("BOT");
+                              }
+                            }}
+                            className={`py-2 px-2 rounded-lg text-[12px] font-semibold transition border text-center relative overflow-hidden flex flex-col items-center justify-center ${selectedGame === "WEREWOLF" ? "border-purple-500 bg-purple-950/60 text-purple-300 shadow-[0_0_10px_rgba(168,85,247,0.3)]" : "border-purple-500/20 bg-[#1C1C18] text-[#F3E5AB]/80 hover:bg-[#1C1C18]/80 hover:text-white"}`}
+                          >
+                            <span className="relative z-10 flex items-center justify-center gap-1">
+                              {lang === "vi" ? "Ma Sói 🐺" : "Werewolf 🐺"} <span className="text-[9px] bg-purple-600 text-white font-bold px-1 rounded">NEW</span>
+                            </span>
+                            <span className="text-[10px] text-emerald-400 font-normal relative z-10">⚡ {gameActiveCounts.WEREWOLF} online</span>
+                          </button>
                         </div>
                       </div>
 
@@ -1971,12 +1988,14 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                           >
                             <ChevronRight className="w-3 h-3 mr-2" /> {t("mode_friend")}
                           </button>
-                          <button
-                            onClick={() => setSelectedMode("RANDOM")}
-                            className={`flex items-center justify-start py-2 px-3 rounded-lg text-[12px] font-semibold transition border ${selectedMode === "RANDOM" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
-                          >
-                            <ChevronRight className="w-3 h-3 mr-2" /> {t("mode_random")}
-                          </button>
+                          {selectedGame !== "WEREWOLF" && (
+                            <button
+                              onClick={() => setSelectedMode("RANDOM")}
+                              className={`flex items-center justify-start py-2 px-3 rounded-lg text-[12px] font-semibold transition border ${selectedMode === "RANDOM" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
+                            >
+                              <ChevronRight className="w-3 h-3 mr-2" /> {t("mode_random")}
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -2064,6 +2083,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                               BATTLESHIP: "Battleship",
                               BAU_CUA: "Bau Cua (Dice)",
                               O_AN_QUAN: "O An Quan (Mancala)",
+                              WEREWOLF: lang === "vi" ? "Ma Sói 4 Người" : "Werewolf 4 Players",
                             };
 
                             const progressPercent = Math.min(100, Math.max(0, pts));

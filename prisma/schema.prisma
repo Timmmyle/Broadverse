@@ -52,6 +52,7 @@ model User {
   // Rank riêng biệt cho từng game
   eloBauCua                Int      @default(100)
   eloOAnQuan               Int      @default(100)
+  eloWerewolf              Int      @default(100)
   rankTierTicTacToe        Int      @default(1)
   rankDivisionTicTacToe    Int      @default(4)
   rankPointsTicTacToe      Int      @default(0)
@@ -67,6 +68,9 @@ model User {
   rankTierOAnQuan          Int      @default(1)
   rankDivisionOAnQuan      Int      @default(4)
   rankPointsOAnQuan        Int      @default(0)
+  rankTierWerewolf         Int      @default(1)
+  rankDivisionWerewolf     Int      @default(4)
+  rankPointsWerewolf       Int      @default(0)
 
   // Danh tính tùy chỉnh & Kho đồ sưu tập
   equippedChickenSkin String   @default("default")     // ID Skin Gà đang trang bị

@@ -14,7 +14,7 @@ export async function POST(req: Request) {
     const creatorId = user.id;
     const { gameType, wager } = await req.json();
 
-    if (!["TIC_TAC_TOE", "CARO", "BATTLESHIP", "BAU_CUA", "O_AN_QUAN"].includes(gameType)) {
+    if (!["TIC_TAC_TOE", "CARO", "BATTLESHIP", "BAU_CUA", "O_AN_QUAN", "WEREWOLF"].includes(gameType)) {
       return NextResponse.json({ error: "Loại game không hợp lệ" }, { status: 400 });
     }
 
@@ -25,7 +25,7 @@ export async function POST(req: Request) {
       where: { id: creatorId },
     });
 
-    if (!profile || (gameType !== "BAU_CUA" && profile.eggs < numericWager)) {
+    if (!profile || (gameType !== "BAU_CUA" && gameType !== "WEREWOLF" && profile.eggs < numericWager)) {
       return NextResponse.json({ error: "Bạn không đủ Trứng để thiết lập mức cược này" }, { status: 400 });
     }
 
@@ -65,6 +65,40 @@ export async function POST(req: Request) {
         bets: {},
         dice: [],
         history: []
+      });
+    } else if (gameType === "WEREWOLF") {
+      initialBoard = JSON.stringify({
+        version: 1,
+        status: "WAITING",
+        phase: "LOBBY",
+        round: 0,
+        phaseEndsAt: 0,
+        winner: null,
+        players: [
+          {
+            id: creatorId,
+            username: profile.username,
+            avatar: profile.avatarUrl || "avatar_chicken.png",
+            isBot: false,
+            alive: true,
+            ready: false,
+            marked: false
+          }
+        ],
+        secret: {
+          roles: {},
+          markedTarget: null,
+          guardTarget: null,
+          lastGuardTarget: null,
+          seerInspections: {}
+        },
+        votes: {},
+        chat: [],
+        logs: [],
+        settings: {
+          bet: numericWager,
+          mode: "FRIEND"
+        }
       });
     } else if (gameType === "O_AN_QUAN") {
       const { createInitialGameState } = await import("@/lib/oAnQuanEngine");

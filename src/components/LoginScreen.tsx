@@ -7,12 +7,14 @@ import { useAlert } from "./providers/AlertProvider";
 import { 
   Gamepad2, Mail, Lock, UserPlus, LogIn, Sparkles, 
   Trophy, Users, Flame, Award, ChevronRight, Compass,
-  MessageSquare, HelpCircle, Check, Send
+  MessageSquare, HelpCircle, Check, Send, Globe
 } from "lucide-react";
+import { useLanguage } from "@/lib/i18n";
 
 export default function LoginScreen() {
   const { loginGuest, loginWithGoogle, loading } = useAuth();
   const { showAlert } = useAlert();
+  const { lang, toggleLang, t } = useLanguage();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isRegistering, setIsRegistering] = useState(false);
@@ -81,17 +83,18 @@ export default function LoginScreen() {
           </div>
         </div>
         <div className="flex items-center gap-4">
+
           <button 
             onClick={() => setActiveForm("EMAIL")}
-            className="text-xs text-[#F3E5AB] hover:text-[#D4AF37] transition font-medium"
+            className="text-xs text-[#F3E5AB] hover:text-[#D4AF37] transition font-medium cursor-pointer"
           >
-            Đăng nhập
+            {lang === "vi" ? "Đăng nhập" : "Sign In"}
           </button>
           <button 
             onClick={() => { setActiveForm("EMAIL"); setIsRegistering(true); }}
-            className="pixel-btn pixel-btn-yellow text-xs px-4 py-2 font-bold transition"
+            className="pixel-btn pixel-btn-yellow text-xs px-4 py-2 font-bold transition cursor-pointer"
           >
-            Đăng ký
+            {lang === "vi" ? "Đăng ký" : "Register"}
           </button>
         </div>
       </header>

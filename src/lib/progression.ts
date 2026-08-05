@@ -69,12 +69,12 @@ export interface RankInfo {
   perks: string[];
 }
 
-export function getRankFromElo(elo: number): RankInfo {
+export function getRankFromElo(elo: number, lang: "vi" | "en" = "vi"): RankInfo {
   if (elo >= 2200) {
     return {
       tier: 7,
       division: 1,
-      name: "Phượng Hoàng",
+      name: lang === "en" ? "Phoenix" : "Phượng Hoàng",
       divisionName: "🔥",
       icon: "🔥",
       className: "text-[#FF9F0A] font-extrabold animate-pulse",
@@ -99,7 +99,7 @@ export function getRankFromElo(elo: number): RankInfo {
     return {
       tier: 6,
       division,
-      name: "Cao Thủ Gà",
+      name: lang === "en" ? "Rooster Master" : "Cao Thủ Gà",
       divisionName: roman[division],
       icon: "⚔️",
       className: "text-red-500 font-bold",
@@ -122,7 +122,7 @@ export function getRankFromElo(elo: number): RankInfo {
     return {
       tier: 5,
       division,
-      name: "Gà Chiến",
+      name: lang === "en" ? "Battle Rooster" : "Gà Chiến",
       divisionName: roman[division],
       icon: "🪶",
       className: "text-amber-500 font-bold",
@@ -144,7 +144,7 @@ export function getRankFromElo(elo: number): RankInfo {
     return {
       tier: 4,
       division,
-      name: "Gà Nhà",
+      name: lang === "en" ? "Farm Chicken" : "Gà Nhà",
       divisionName: roman[division],
       icon: "🐔",
       className: "text-amber-300 font-bold",
@@ -165,7 +165,7 @@ export function getRankFromElo(elo: number): RankInfo {
     return {
       tier: 3,
       division,
-      name: "Gà Non",
+      name: lang === "en" ? "Fledgling" : "Gà Non",
       divisionName: roman[division],
       icon: "🐥",
       className: "text-indigo-400 font-medium",
@@ -186,7 +186,7 @@ export function getRankFromElo(elo: number): RankInfo {
     return {
       tier: 2,
       division,
-      name: "Gà Con",
+      name: lang === "en" ? "Chick" : "Gà Con",
       divisionName: roman[division],
       icon: "🐣",
       className: "text-cyan-400 font-medium",
@@ -205,7 +205,7 @@ export function getRankFromElo(elo: number): RankInfo {
   return {
     tier: 1,
     division,
-    name: "Trứng",
+    name: lang === "en" ? "Egg" : "Trứng",
     divisionName: roman[division],
     icon: "🥚",
     className: "text-gray-400",
@@ -216,9 +216,9 @@ export function getRankFromElo(elo: number): RankInfo {
   };
 }
 
-export function getRankFromDb(tier: number, division: number, points: number): RankInfo {
+export function getRankFromDb(tier: number, division: number, points: number, lang: "vi" | "en" = "vi"): RankInfo {
   const roman = ["", "I", "II", "III", "IV"];
-  const tierNames = [
+  const tierNamesVI = [
     "",
     "Trứng",
     "Gà Con",
@@ -228,6 +228,17 @@ export function getRankFromDb(tier: number, division: number, points: number): R
     "Cao Thủ Gà",
     "Phượng Hoàng"
   ];
+  const tierNamesEN = [
+    "",
+    "Egg",
+    "Chick",
+    "Fledgling",
+    "Farm Chicken",
+    "Battle Rooster",
+    "Rooster Master",
+    "Phoenix"
+  ];
+  const tierNames = lang === "en" ? tierNamesEN : tierNamesVI;
   const tierIcons = ["", "🥚", "🐣", "🐥", "🐔", "🪶", "⚔️", "🔥"];
   const tierClassNames = [
     "",

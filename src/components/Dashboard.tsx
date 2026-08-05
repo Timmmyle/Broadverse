@@ -18,6 +18,7 @@ import OnlineActivityBar from "./OnlineActivityBar";
 import VictoryShareModal from "./VictoryShareModal";
 import { sound } from "@/lib/sound";
 import { Share2, Gift as GiftIcon, UserCheck } from "lucide-react";
+import { useLanguage } from "@/lib/i18n";
 
 
 interface DashboardProps {
@@ -27,6 +28,7 @@ interface DashboardProps {
 export default function Dashboard({ onSelectGame }: DashboardProps) {
   const { profile, signOutUser, refreshProfile, loginWithGoogle } = useAuth();
   const { showAlert, showConfirm } = useAlert();
+  const { t, lang } = useLanguage();
   const supabase = createClient();
 
   // Tab chính trên PC: "PLAY" | "SHOP" | "SETTINGS"
@@ -945,7 +947,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
   // Phép tính kinh nghiệm cần để lên cấp theo công thức mới
   const expNeeded = getExpNeededForLevel(profile.level);
   const expPercent = Math.min(100, Math.floor((profile.exp / expNeeded) * 100));
-  const rankInfo = profile ? getRankFromElo(profile.eloGomoku ?? 100) : null;
+  const rankInfo = profile ? getRankFromElo(profile.eloGomoku ?? 100, lang) : null;
 
   const getGameRankInfo = (game: string) => {
     let elo = 100;
@@ -954,7 +956,143 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
     else if (game === "BATTLESHIP") elo = profile?.eloBattleship ?? 100;
     else if (game === "BAU_CUA") elo = profile?.eloBauCua ?? 100;
     else if (game === "O_AN_QUAN") elo = (profile as any)?.eloOAnQuan ?? 100;
-    return { elo, rank: getRankFromElo(elo) };
+    return { elo, rank: getRankFromElo(elo, lang) };
+  };
+
+  const translateItemNameAndDesc = (item: ShopItem) => {
+    if (lang !== "en") return { name: item.name, description: item.description };
+    switch (item.id) {
+      // Symbols
+      case "sym_classic":
+        return { name: "Classic X & O", description: "Traditional X and O chess pieces." };
+      case "sym_chicken_egg":
+        return { name: "🥚 Chicken Egg vs 🐣 Chick", description: "Chicken Egg vs Chick symbol." };
+      case "sym_battle":
+        return { name: "⚔️ Sword vs 🛡️ Shield", description: "Medieval battle symbols to protect the coop." };
+      case "sym_premium_crown":
+        return { name: "👑 Crown vs 💎 Diamond", description: "Royal VIP status symbol." };
+
+      // Skins
+      case "skin_default":
+        return { name: "🐔 Default Chicken", description: "Adorable white chicken when just hatched." };
+      case "skin_samurai":
+        return { name: "Samurai Chicken", description: "Japanese Samurai warrior chicken skin." };
+      case "skin_ninja":
+        return { name: "Ninja Chicken", description: "Mysterious assassin of the night skin." };
+      case "skin_pirate":
+        return { name: "Pirate Chicken", description: "Infamous ocean pirate chicken skin." };
+      case "skin_cyber":
+        return { name: "Cyber Chicken", description: "Futuristic robot chicken integrated with AI." };
+      case "skin_phoenix":
+        return { name: "Phoenix Chicken (VIP)", description: "Fiery reborn Phoenix skin." };
+      case "skin_discord":
+        return { name: "Discord Chicken", description: "Exclusive Gamer Discord chicken outfit." };
+
+      // Frames
+      case "frame_default":
+        return { name: "Default Frame", description: "Simple wooden coop frame." };
+      case "frame_wood":
+        return { name: "🪓 Wooden Coop Frame", description: "Frame made of rustic wooden planks." };
+      case "frame_iron":
+        return { name: "⛓️ Forged Iron Frame", description: "Iron frame for protection against wild foxes." };
+      case "frame_gold":
+        return { name: "🏆 Golden Frame", description: "Shiny gold plated royal frame." };
+      case "frame_diamond":
+        return { name: "💎 Diamond Frame", description: "Ultimate diamond-encrusted VIP frame." };
+      case "frame_sand":
+        return { name: "🦊 Sand Frame", description: "Desert sand aesthetic frame." };
+      case "frame_night":
+        return { name: "👑 Night Frame", description: "Exclusive golden night themed frame." };
+      case "frame_fire":
+        return { name: "🔥 Fiery Frame", description: "Frame forged from hot melting lava." };
+      case "frame_phoenix":
+        return { name: "🦅 Phoenix Frame (VIP)", description: "Glistening royal Phoenix feather frame." };
+
+      // Banners
+      case "banner_classic":
+        return { name: "Classic Wood Banner", description: "Classic wooden coop profile banner background." };
+      case "banner_nature":
+        return { name: "🌳 Green Meadow Banner", description: "Fresh green grass backdrop for coop raising." };
+      case "banner_galaxy":
+        return { name: "🌌 Chicken Nebula Banner", description: "Outer space galaxy with Rooster constellations." };
+      case "banner_cyber":
+        return { name: "⚡ Cyber Neon Banner (VIP)", description: "Vibrant futuristic digital neon space theme." };
+
+      // Dice Skins
+      case "dice_wood":
+        return { name: "🎲 Oakwood Dice", description: "Oakwood dice set with durable wooden design." };
+      case "dice_crystal":
+        return { name: "💎 Crystal Dice", description: "Shining colorful translucent crystal dice." };
+      case "dice_golden_egg":
+        return { name: "✨ Golden Egg Dice (VIP)", description: "Golden plated dice set representing ultimate luck." };
+
+      // Themes
+      case "theme_classic":
+        return { name: "Classic Board", description: "Default minimalist brown board theme." };
+      case "theme_cyber":
+        return { name: "🤖 Cyber Neon Theme", description: "High-tech futuristic cyber neon theme." };
+      case "theme_sand":
+        return { name: "🏜️ Desert Sand Theme", description: "Dry sand and wind theme." };
+      case "theme_nature":
+        return { name: "🌳 Green Pasture Theme", description: "Soothing fresh green pasture theme." };
+
+      // SFX
+      case "sfx_retro":
+        return { name: "Retro 8-bit Audio", description: "Sounds from classic old-school consoles." };
+      case "sfx_laser":
+        return { name: "Future Laser Audio", description: "Futuristic scientific weapon sounds." };
+      case "sfx_synth":
+        return { name: "Synthwave Audio", description: "Modern retro synth sounds." };
+      case "sfx_epic":
+        return { name: "Epic Orchestral Audio", description: "Vibrant and majestic battle sounds." };
+
+      // Emojis
+      case "emoji_lol":
+        return { name: "😂 Laughing Chicken", description: "Send a rolling laugh emoji." };
+      case "emoji_chicken_dance":
+        return { name: "🕺 Chicken Dance", description: "Flap wings dance to annoy your opponent." };
+      case "emoji_chicken_scream":
+        return { name: "😱 Screaming Chicken", description: "Panic expression when blocked." };
+      case "emoji_egg_throw":
+        return { name: "🥚 Egg Throw (VIP)", description: "Throw an egg at the opponent's screen." };
+
+      default:
+        return { name: item.name, description: item.description };
+    }
+  };
+
+  const translateAchievement = (id: string, name: string, desc: string) => {
+    if (lang !== "en") return { name, description: desc };
+    switch (id) {
+      case "first_egg": return { name: "First Egg", description: "Own your first chicken equipment" };
+      case "first_win": return { name: "First Victory", description: "Win your very first match" };
+      case "wins_10": return { name: "Novice Rooster", description: "Reach 10 ranked wins" };
+      case "wins_100": return { name: "Master Rooster", description: "Reach 100 ranked wins" };
+      case "wins_1000": return { name: "Legendary Chicken King", description: "Reach 1000 ranked wins" };
+      case "chicken_collector": return { name: "Chicken Collector", description: "Own 5 or more chicken skins" };
+      case "dice_master": return { name: "Dice Master", description: "Own 3 or more dice skins" };
+      case "board_master": return { name: "Board Architect", description: "Own 3 or more board themes" };
+      case "comeback_king": return { name: "Comeback King", description: "Win a match after a disadvantageous streak" };
+      case "win_streak_10": return { name: "10 Win Streak", description: "Reach a streak of 10 consecutive ranked wins" };
+      case "rank_up": return { name: "Growing Up", description: "Advance from Egg rank to Chick" };
+      case "top_100": return { name: "Imperial Majesty", description: "Enter Top 100 Phoenix leaderboard" };
+      case "legend_player": return { name: "Rooster Wisdom", description: "Reach Elo rating of 2000 or above" };
+      case "phoenix": return { name: "Phoenix Reborn", description: "Reach the highest Phoenix rank tier" };
+      default: return { name, description: desc };
+    }
+  };
+
+  const translateMissionDescription = (id: string, desc: string) => {
+    if (lang !== "en") return desc;
+    switch (id) {
+      case "mission_play_1": return "Complete 1 match (vs Bot or Ranked)";
+      case "mission_win_2": return "Win 2 ranked matches";
+      case "mission_send_emote": return "Use Emote 3 times during matches";
+      default:
+        if (desc.includes("Hoàn thành")) return "Complete 1 match";
+        if (desc.includes("Thắng")) return "Win matches";
+        return desc;
+    }
   };
 
   const getRankCardColors = (tier: number) => {
@@ -1491,7 +1629,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#FFD700] animate-bounce shrink-0" />
               <span>
-                <strong className="text-white">Tài khoản Khách:</strong> Đăng ký ngay để nhận <strong className="text-[#FFD700]">200 Trứng Gà + Khung Avatar "Tân Thủ Hoàng Kim"</strong>!
+                <strong className="text-white">{t("guest_account")}:</strong> {t("register_to_claim")} <strong className="text-[#FFD700]">200 {t("eggs")} + {t("starter_frame")}</strong>!
               </span>
             </div>
             <button
@@ -1499,7 +1637,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
               className="shrink-0 px-3 py-1 bg-[#D4AF37] hover:bg-[#FFD700] text-black font-bold rounded-lg text-xs transition shadow-md flex items-center gap-1 cursor-pointer"
             >
               <GiftIcon className="w-3.5 h-3.5" />
-              Nhận 200 Trứng 🎁
+              {t("claim_200_eggs")} 🎁
             </button>
           </div>
         )}
@@ -1512,7 +1650,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
             </div>
             <div>
               <h1 className="text-md font-bold uppercase tracking-wider text-white">vuiga.com</h1>
-              <p className="text-[7.5px] text-[#FF9F0A] tracking-wider uppercase font-semibold">Đấu Trí Trại Gà Vui Vẻ</p>
+              <p className="text-[7.5px] text-[#FF9F0A] tracking-wider uppercase font-semibold">{t("slogan")}</p>
             </div>
           </div>
 
@@ -1521,7 +1659,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
             {/* Cấp độ & Thanh EXP mini trên Header */}
             <div className="hidden sm:flex items-center gap-2 bg-[#141412] px-3 py-1.5 rounded-lg border border-[#D4AF37]/10">
               <div className="text-left shrink-0">
-                <span className="text-[12px] text-[#F3E5AB]/65 uppercase block">Cấp độ</span>
+                <span className="text-[12px] text-[#F3E5AB]/65 uppercase block">{t("level")}</span>
                 <span className="text-xs font-bold text-white flex items-center gap-0.5">
                   {profile.prestigeLevel > 0 && <Star className="w-3 h-3 text-[#FF9F0A] fill-[#FF9F0A]" />}
                   {profile.level}
@@ -1536,7 +1674,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
             <div className="flex items-center gap-2 bg-[#141412] px-3 py-1.5 rounded-lg border border-[#D4AF37]/10">
               <span className="text-sm">🥚</span>
               <div className="text-right">
-                <span className="text-[12px] text-[#F3E5AB]/60 uppercase block">Trứng Gà</span>
+                <span className="text-[12px] text-[#F3E5AB]/60 uppercase block">{t("eggs")}</span>
                 <span className="text-xs text-white font-mono font-bold">{profile.eggs}</span>
               </div>
               <button 
@@ -1550,7 +1688,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
             {/* Premium tag */}
             {profile.isPremium ? (
               <span 
-                title={profile.premiumUntil ? `Hạn dùng: ${new Date(profile.premiumUntil).toLocaleDateString("vi-VN")}` : "Hạn dùng: Vĩnh viễn"}
+                title={profile.premiumUntil ? `${t("expires")}: ${new Date(profile.premiumUntil).toLocaleDateString("vi-VN")}` : t("permanent")}
                 className="hidden md:inline-flex items-center gap-1 text-[12px] bg-gradient-to-r from-[#D4AF37] to-[#FF9F0A] text-[#141412] px-2.5 py-1 rounded-full font-extrabold uppercase shadow-md cursor-help"
               >
                 👑 Premium
@@ -1560,17 +1698,17 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                 onClick={() => setActiveTab("SETTINGS")}
                 className="hidden md:flex items-center gap-1 text-[12px] bg-[#1C1C18] border border-[#D4AF37]/35 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#141412] px-2.5 py-1 rounded-full font-bold uppercase transition"
               >
-                👑 Nâng Cấp
+                👑 {t("upgrade")}
               </button>
             )}
 
             <button 
               onClick={signOutUser} 
               className="flex items-center gap-1.5 text-xs font-extrabold text-rose-400 hover:text-white bg-rose-950/60 hover:bg-rose-600 px-3 py-1.5 rounded-full border border-rose-500/40 transition shadow-md active:scale-95 cursor-pointer"
-              title="Đăng xuất khỏi tài khoản"
+              title={t("logout")}
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Đăng xuất</span>
+              <span className="hidden sm:inline">{t("logout")}</span>
             </button>
           </div>
         </header>
@@ -1586,35 +1724,35 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
             className={`w-full flex items-center gap-3 py-3 px-4 rounded-lg text-xs font-semibold transition-all border-l-2 ${activeTab === "PLAY" ? "bg-[#232319] text-[#D4AF37] border-l-[#D4AF37] border-y-transparent border-r-transparent" : "bg-[#1C1C18]/40 hover:bg-[#1C1C18]/80 text-[#F3E5AB]/70 border-l-transparent border-y-transparent border-r-transparent"}`}
           >
             <Swords className="w-4 h-4" />
-            Đấu trường
+            {t("tab_play")}
           </button>
           <button 
             onClick={() => setActiveTab("SHOP")}
             className={`w-full flex items-center gap-3 py-3 px-4 rounded-lg text-xs font-semibold transition-all border-l-2 ${activeTab === "SHOP" ? "bg-[#232319] text-[#D4AF37] border-l-[#D4AF37] border-y-transparent border-r-transparent" : "bg-[#1C1C18]/40 hover:bg-[#1C1C18]/80 text-[#F3E5AB]/70 border-l-transparent border-y-transparent border-r-transparent"}`}
           >
             <ShoppingBag className="w-4 h-4" />
-            Cửa hàng
+            {t("tab_shop")}
           </button>
           <button 
             onClick={() => setActiveTab("BP")}
             className={`w-full flex items-center gap-3 py-3 px-4 rounded-lg text-xs font-semibold transition-all border-l-2 ${activeTab === "BP" ? "bg-[#232319] text-[#D4AF37] border-l-[#D4AF37] border-y-transparent border-r-transparent" : "bg-[#1C1C18]/40 hover:bg-[#1C1C18]/80 text-[#F3E5AB]/70 border-l-transparent border-y-transparent border-r-transparent"}`}
           >
             <Award className="w-4 h-4" />
-            Battle Pass
+            {t("tab_bp")}
           </button>
           <button 
             onClick={() => setActiveTab("SOCIAL")}
             className={`w-full flex items-center gap-3 py-3 px-4 rounded-lg text-xs font-semibold transition-all border-l-2 ${activeTab === "SOCIAL" ? "bg-[#232319] text-[#D4AF37] border-l-[#D4AF37] border-y-transparent border-r-transparent" : "bg-[#1C1C18]/40 hover:bg-[#1C1C18]/80 text-[#F3E5AB]/70 border-l-transparent border-y-transparent border-r-transparent"}`}
           >
             <Users className="w-4 h-4" />
-            Hồ sơ & chuồng gà
+            {t("tab_social")}
           </button>
           <button 
             onClick={() => setActiveTab("SETTINGS")}
             className={`w-full flex items-center gap-3 py-3 px-4 rounded-lg text-xs font-semibold transition-all border-l-2 ${activeTab === "SETTINGS" ? "bg-[#232319] text-[#D4AF37] border-l-[#D4AF37] border-y-transparent border-r-transparent" : "bg-[#1C1C18]/40 hover:bg-[#1C1C18]/80 text-[#F3E5AB]/70 border-l-transparent border-y-transparent border-r-transparent"}`}
           >
             <Settings className="w-4 h-4" />
-            Cài đặt
+            {t("tab_settings")}
           </button>
         </div>
 
@@ -1629,18 +1767,22 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
               <div className="pixel-box-nested p-4 bg-gradient-to-br from-[#1C1C18] via-[#141412] to-[#D4AF37]/10 border border-[#D4AF37]/30 rounded-xl relative overflow-hidden flex flex-col md:flex-row justify-between items-center gap-4">
                 <div className="text-left">
                   <span className="inline-block mb-3 bg-[#FF9F0A]/10 text-[#FF9F0A] border border-[#FF9F0A]/30 text-[12px] font-extrabold px-3 py-1 rounded-full uppercase tracking-wider">
-                    Sự Kiện Đặc Biệt
+                    {lang === "vi" ? "Sự Kiện Đặc Biệt" : "SPECIAL EVENT"}
                   </span>
-                  <h3 className="text-base font-extrabold text-white mb-1">Đêm Hoàng Kim (Golden Night)</h3>
+                  <h3 className="text-base font-extrabold text-white mb-1">
+                    {lang === "vi" ? "Đêm Hoàng Kim (Golden Night)" : "Golden Night Event"}
+                  </h3>
                   <p className="text-[12px] text-[#F3E5AB]/85 max-w-md leading-relaxed">
-                    Đổi Visual vàng kim sang trọng, nhân đôi EXP vĩnh viễn cuối tuần, và mở khóa Event Shop vật phẩm đặc chế Obsidian Hoàng Gia.
+                    {lang === "vi"
+                      ? "Đổi Visual vàng kim sang trọng, nhân đôi EXP vĩnh viễn cuối tuần, và mở khóa Event Shop vật phẩm đặc chế Obsidian Hoàng Gia."
+                      : "Enjoy luxurious golden visuals, double weekend EXP, and unlock exclusive Royal Obsidian items in the Event Shop."}
                   </p>
                 </div>
                 <button
                   onClick={() => setActiveTab("BP")}
                   className="bg-[#D4AF37] hover:bg-[#FF9F0A] text-[#141412] py-2 px-4 rounded-lg uppercase text-[12px] font-extrabold transition shrink-0 cursor-pointer"
                 >
-                  Khám phá ngay
+                  {lang === "vi" ? "Khám phá ngay" : "Explore Now"}
                 </button>
               </div>
 
@@ -1649,20 +1791,22 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                 <div className="pixel-box-nested p-4 bg-gradient-to-r from-[#D4AF37]/20 via-[#141412] to-[#FF9F0A]/10 border border-[#D4AF37]/40 rounded-xl relative overflow-hidden flex flex-col md:flex-row justify-between items-center gap-4 shadow-[0_0_25px_rgba(212,175,55,0.15)]">
                   <div className="text-left">
                     <span className="inline-block mb-3 bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 text-[12px] font-extrabold px-3 py-1 rounded-full uppercase tracking-wider font-mono">
-                      🔒 BẢO VỆ TÀI KHOẢN
+                      {lang === "vi" ? "🔒 BẢO VỆ TÀI KHOẢN" : "🔒 ACCOUNT PROTECTION"}
                     </span>
                     <h3 className="text-base font-extrabold text-white flex items-center gap-2 mb-1">
-                      <span>📧</span> Đăng Nhập / Liên Kết Gmail Giúp Lưu Lại Tài Khoản
+                      <span>📧</span> {lang === "vi" ? "Đăng Nhập / Liên Kết Gmail Giúp Lưu Lại Tài Khoản" : "Link Google Account to Save Progress"}
                     </h3>
                     <p className="text-[12px] text-[#F3E5AB]/85 max-w-md leading-relaxed">
-                      Liên kết Gmail ngay để lưu giữ vĩnh viễn tiến trình chơi, vật phẩm và điểm số Rank của bạn khỏi bị mất!
+                      {lang === "vi"
+                        ? "Liên kết Gmail ngay để lưu giữ vĩnh viễn tiến trình chơi, vật phẩm và điểm số Rank của bạn khỏi bị mất!"
+                        : "Link your Google account now to permanently preserve your game progress, items, and ranked stats!"}
                     </p>
                   </div>
                   <button
                     onClick={() => setShowGuestLinkModal(true)}
                     className="bg-gradient-to-r from-[#D4AF37] to-[#FF9F0A] hover:brightness-110 text-[#141412] py-2.5 px-5 rounded-lg uppercase text-[12px] font-extrabold transition shrink-0 shadow-lg cursor-pointer active:scale-95"
                   >
-                    ĐĂNG NHẬP GMAIL LƯU TÀI KHOẢN
+                    {lang === "vi" ? "ĐĂNG NHẬP GMAIL LƯU TÀI KHOẢN" : "LINK GOOGLE ACCOUNT"}
                   </button>
                 </div>
               )}
@@ -1672,20 +1816,22 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                 <div className="pixel-box-nested p-4 bg-gradient-to-r from-[#5865F2]/20 via-[#141412] to-[#5865F2]/10 border border-[#5865F2]/40 rounded-xl relative overflow-hidden flex flex-col md:flex-row justify-between items-center gap-4">
                   <div className="text-left">
                     <span className="inline-block mb-3 bg-[#5865F2]/20 text-[#8ea1ff] border border-[#5865F2]/40 text-[12px] font-extrabold px-3 py-1 rounded-full uppercase tracking-wider font-mono">
-                      SỰ KIỆN CỘNG ĐỒNG
+                      {lang === "vi" ? "SỰ KIỆN CỘNG ĐỒNG" : "COMMUNITY EVENT"}
                     </span>
                     <h3 className="text-base font-extrabold text-white flex items-center gap-2 mb-1">
-                      <span>👾</span> Mở Khóa Quà Discord (200 🥚 + Skin Gà Discord)
+                      <span>👾</span> {lang === "vi" ? "Mở Khóa Quà Discord (200 🥚 + Skin Gà Discord)" : "Unlock Discord Gift (200 🥚 + Discord Skin)"}
                     </h3>
                     <p className="text-[12px] text-[#F3E5AB]/85 max-w-md leading-relaxed">
-                      Tham gia nhóm Discord chính thức của Vuiga.com để nhận ngay phần quà độc quyền!
+                      {lang === "vi"
+                        ? "Tham gia nhóm Discord chính thức của Vuiga.com để nhận ngay phần quà độc quyền!"
+                        : "Join official Vuiga.com Discord server to claim exclusive rewards instantly!"}
                     </p>
                   </div>
                   <button
                     onClick={() => setShowDiscordModal(true)}
                     className="bg-[#5865F2] hover:bg-[#4752C4] text-white py-2 px-4 rounded-lg uppercase text-[12px] font-extrabold transition shrink-0 shadow-[0_0_15px_rgba(88,101,242,0.4)] cursor-pointer"
                   >
-                    THAM GIA DISCORD & NHẬN QUÀ
+                    {lang === "vi" ? "THAM GIA DISCORD & NHẬN QUÀ" : "JOIN DISCORD & CLAIM"}
                   </button>
                 </div>
               )}
@@ -1698,14 +1844,14 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                   </div>
                   <div className="text-center">
                     <h3 className="text-xs text-white uppercase tracking-widest font-extrabold animate-pulse">
-                      Đang tìm đối thủ xếp hạng...
+                      {lang === "vi" ? "Đang tìm đối thủ xếp hạng..." : "Finding ranked opponent..."}
                     </h3>
                     <p className="text-[12px] text-[#FF9F0A] mt-2 uppercase font-mono">
-                      Game: {matchmaking.gameType === "CARO" ? "Gomoku" : matchmaking.gameType} | Cược: {matchmaking.wager} Coin
+                      Game: {matchmaking.gameType === "CARO" ? "Gomoku" : matchmaking.gameType} | {lang === "vi" ? "Cược" : "Wager"}: {matchmaking.wager} Coin
                     </p>
                   </div>
                   <button onClick={handleCancelMatchmaking} className="pixel-btn pixel-btn-red py-2 px-6 uppercase text-[12px]">
-                    Hủy tìm trận
+                    {lang === "vi" ? "Hủy tìm trận" : "Cancel Matchmaking"}
                   </button>
                 </div>
               ) : (
@@ -1714,9 +1860,11 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                   {lastMatch && (
                     <div className="pixel-box-nested p-4 border-l-4 border-l-[#FF9F0A] bg-[#1C1C18]/60 flex justify-between items-center gap-4">
                       <div>
-                        <span className="text-[12px] text-[#F3E5AB]/50 uppercase tracking-widest font-bold">LẦN ĐẤU TRƯỚC</span>
+                        <span className="text-[12px] text-[#F3E5AB]/50 uppercase tracking-widest font-bold">
+                          {lang === "vi" ? "LẦN ĐẤU TRƯỚC" : "PREVIOUS MATCH"}
+                        </span>
                         <h4 className="text-xs font-bold text-white mt-0.5">
-                          {lastMatch.winnerId === profile.id ? "Thắng" : lastMatch.winnerId ? "Thua" : "Hòa"} game {lastMatch.gameType === "CARO" ? "Gomoku" : lastMatch.gameType} vs{" "}
+                          {lastMatch.winnerId === profile.id ? (lang === "vi" ? "Thắng" : "Won") : lastMatch.winnerId ? (lang === "vi" ? "Thua" : "Lost") : (lang === "vi" ? "Hòa" : "Drew")} game {lastMatch.gameType === "CARO" ? "Gomoku" : lastMatch.gameType} vs{" "}
                           <span className="text-[#D4AF37]">
                             @{lastMatch.playerXId === profile.id ? lastMatch.playerO?.username : lastMatch.playerX?.username}
                           </span>
@@ -1729,9 +1877,9 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                           setMatchWager(lastMatch.wager);
                           handleStartMatchmaking();
                         }}
-                        className="bg-[#FF9F0A] hover:bg-[#D4AF37] text-[#141412] px-4 py-2 rounded-lg text-[12px] font-extrabold uppercase transition"
+                        className="bg-[#FF9F0A] hover:bg-[#D4AF37] text-[#141412] px-4 py-2 rounded-lg text-[12px] font-extrabold uppercase transition cursor-pointer"
                       >
-                        Phục Hận Ngay
+                        {lang === "vi" ? "PHỤC HẬN NGAY" : "REMATCH NOW"}
                       </button>
                     </div>
                   )}
@@ -1739,13 +1887,13 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                   {/* Sảnh cờ lựa chọn cấu hình đấu */}
                   <div className="space-y-4">
                     <h3 className="text-xs text-[#D4AF37] font-bold tracking-wider border-b border-[#D4AF37]/15 pb-2">
-                      Sảnh đấu trí
+                      {lang === "vi" ? "Sảnh đấu trí" : "Battle Lobby"}
                     </h3>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {/* Chọn game */}
                       <div className="pixel-box-nested p-4 space-y-3">
-                        <span className="block text-[12px] text-[#F3E5AB]/60 font-semibold">1. Chọn trò chơi:</span>
+                        <span className="block text-[12px] text-[#F3E5AB]/60 font-semibold">{t("select_game_label")}</span>
                         <div className="grid grid-cols-2 sm:grid-cols-2 gap-2">
                           <button
                             onClick={() => {
@@ -1774,7 +1922,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                             }}
                             className={`py-2 px-2 rounded-lg text-[12px] font-semibold transition border text-center flex flex-col items-center justify-center ${selectedGame === "TIC_TAC_TOE" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
                           >
-                            <span>Caro 3x3</span>
+                            <span>{lang === "vi" ? "Caro 3x3" : "Tic-Tac-Toe"}</span>
                             <span className="text-[10px] text-emerald-400 font-normal">⚡ {gameActiveCounts.TIC_TAC_TOE} online</span>
                           </button>
                           <button
@@ -1787,7 +1935,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                             }}
                             className={`py-2 px-2 rounded-lg text-[12px] font-semibold transition border text-center flex flex-col items-center justify-center ${selectedGame === "BAU_CUA" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
                           >
-                            <span>Bầu Cua</span>
+                            <span>{lang === "vi" ? "Bầu Cua" : "Bau Cua"}</span>
                             <span className="text-[10px] text-emerald-400 font-normal">⚡ {gameActiveCounts.BAU_CUA} online</span>
                           </button>
                           <button
@@ -1798,7 +1946,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                             className={`py-2 px-2 rounded-lg text-[12px] font-semibold transition border text-center relative overflow-hidden flex flex-col items-center justify-center ${selectedGame === "O_AN_QUAN" ? "border-amber-400 bg-amber-950/60 text-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.3)]" : "border-amber-500/20 bg-[#1C1C18] text-[#F3E5AB]/80 hover:bg-[#1C1C18]/80 hover:text-white"}`}
                           >
                             <span className="relative z-10 flex items-center justify-center gap-1">
-                              Ô Ăn Quan <span className="text-[9px] bg-amber-500 text-slate-950 font-bold px-1 rounded">HOT</span>
+                              {lang === "vi" ? "Ô Ăn Quan" : "O An Quan"} <span className="text-[9px] bg-amber-500 text-slate-950 font-bold px-1 rounded">HOT</span>
                             </span>
                             <span className="text-[10px] text-emerald-400 font-normal relative z-10">⚡ {gameActiveCounts.O_AN_QUAN} online</span>
                           </button>
@@ -1807,27 +1955,27 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
 
                       {/* Chọn chế độ */}
                       <div className="pixel-box-nested p-4 space-y-3">
-                        <span className="block text-[12px] text-[#F3E5AB]/60 font-semibold">2. Chế độ chơi:</span>
+                        <span className="block text-[12px] text-[#F3E5AB]/60 font-semibold">{t("select_mode_label")}</span>
                         <div className="flex flex-col gap-2">
                           {selectedGame !== "BAU_CUA" && (
                             <button
                               onClick={() => setSelectedMode("BOT")}
                               className={`flex items-center justify-start py-2 px-3 rounded-lg text-[12px] font-semibold transition border ${selectedMode === "BOT" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
                             >
-                              <ChevronRight className="w-3 h-3 mr-2" /> Đấu với Bot (Offline)
+                              <ChevronRight className="w-3 h-3 mr-2" /> {t("mode_bot")}
                             </button>
                           )}
                           <button
                             onClick={() => setSelectedMode("FRIEND")}
                             className={`flex items-center justify-start py-2 px-3 rounded-lg text-[12px] font-semibold transition border ${selectedMode === "FRIEND" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
                           >
-                            <ChevronRight className="w-3 h-3 mr-2" /> Đấu với bạn (Mã phòng)
+                            <ChevronRight className="w-3 h-3 mr-2" /> {t("mode_friend")}
                           </button>
                           <button
                             onClick={() => setSelectedMode("RANDOM")}
                             className={`flex items-center justify-start py-2 px-3 rounded-lg text-[12px] font-semibold transition border ${selectedMode === "RANDOM" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
                           >
-                            <ChevronRight className="w-3 h-3 mr-2" /> Xếp hạng (Online)
+                            <ChevronRight className="w-3 h-3 mr-2" /> {t("mode_random")}
                           </button>
                         </div>
                       </div>
@@ -1838,33 +1986,33 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                       {selectedMode === "BOT" && (
                         <div className="space-y-4">
                           <div>
-                            <span className="block text-[12px] text-[#F3E5AB]/60 font-semibold mb-2">Độ khó của Bot:</span>
+                            <span className="block text-[12px] text-[#F3E5AB]/60 font-semibold mb-2">{t("bot_difficulty")}</span>
                             <div className="grid grid-cols-3 gap-2">
                               <button
                                 onClick={() => setBotDifficulty("RANDOM")}
                                 className={`py-2 rounded-lg text-[12px] font-semibold transition border text-center ${botDifficulty === "RANDOM" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
                               >
-                                Ngẫu nhiên
+                                {t("difficulty_random")}
                               </button>
                               <button
                                 onClick={() => setBotDifficulty("EASY")}
                                 className={`py-2 rounded-lg text-[12px] font-semibold transition border text-center ${botDifficulty === "EASY" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
                               >
-                                Dễ (Chặn)
+                                {lang === "vi" ? "Dễ (Chặn)" : "Easy (Slow)"}
                               </button>
                               <button
                                 onClick={() => setBotDifficulty("HARD")}
                                 className={`py-2 rounded-lg text-[12px] font-semibold transition border text-center ${botDifficulty === "HARD" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
                               >
-                                Khó
+                                {t("difficulty_hard")}
                               </button>
                             </div>
                           </div>
                           <button 
                             onClick={handlePlayBot}
-                            className="w-full pixel-btn pixel-btn-yellow py-3 text-xs font-bold gap-2"
+                            className="w-full pixel-btn pixel-btn-yellow py-3 text-xs font-bold gap-2 cursor-pointer"
                           >
-                            <Play className="w-4 h-4 fill-black" /> Bắt đầu ngay
+                            <Play className="w-4 h-4 fill-black" /> {lang === "vi" ? "Bắt đầu ngay" : "Start Match"}
                           </button>
                         </div>
                       )}
@@ -1872,7 +2020,9 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                       {selectedMode === "FRIEND" && (
                         <div className="space-y-4">
                           <div>
-                            <span className="block text-[12px] text-[#F3E5AB]/60 font-semibold mb-2">Mức cược Coin (Mỗi người):</span>
+                            <span className="block text-[12px] text-[#F3E5AB]/60 font-semibold mb-2">
+                              {lang === "vi" ? "Mức cược Coin (Mỗi người):" : "Coin Wager (Per Player):"}
+                            </span>
                             <div className="grid grid-cols-4 gap-2">
                               {(selectedGame === "BAU_CUA" ? [10, 50, 100, 999999] : [0, 10, 50, 100]).map((c) => (
                                 <button
@@ -1880,7 +2030,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                                   onClick={() => setMatchWager(c)}
                                   className={`py-2 rounded-lg text-[12px] font-semibold transition border text-center ${matchWager === c ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
                                 >
-                                  {c === 999999 ? "K.Giới Hạn" : `${c} Coin`}
+                                  {c === 999999 ? (lang === "vi" ? "K.Giới Hạn" : "Unlimited") : `${c} Coin`}
                                 </button>
                               ))}
                             </div>
@@ -1888,10 +2038,10 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                           <button
                             onClick={handleCreateFriendRoom}
                             disabled={creatingFriendLobby}
-                            className="w-full pixel-btn pixel-btn-yellow py-3 text-xs font-bold gap-2"
+                            className="w-full pixel-btn pixel-btn-yellow py-3 text-xs font-bold gap-2 cursor-pointer"
                           >
                             <Swords className="w-4 h-4" />
-                            {creatingFriendLobby ? "Đang khởi tạo..." : "Tạo sảnh đợi & link mời"}
+                            {creatingFriendLobby ? (lang === "vi" ? "Đang khởi tạo..." : "Creating...") : (lang === "vi" ? "Tạo sảnh đợi & link mời" : "Create Lobby & Invite Link")}
                           </button>
                         </div>
                       )}
@@ -1910,10 +2060,10 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
 
                             const gameTitles: Record<string, string> = {
                               CARO: "Gomoku (Caro 5)",
-                              TIC_TAC_TOE: "Caro 3x3",
-                              BATTLESHIP: "Battleship (Bắn Tàu)",
-                              BAU_CUA: "Bầu Cua Tôm Cá",
-                              O_AN_QUAN: "Ô Ăn Quan",
+                              TIC_TAC_TOE: "Tic-Tac-Toe 3x3",
+                              BATTLESHIP: "Battleship",
+                              BAU_CUA: "Bau Cua (Dice)",
+                              O_AN_QUAN: "O An Quan (Mancala)",
                             };
 
                             const progressPercent = Math.min(100, Math.max(0, pts));
@@ -1955,7 +2105,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                                       <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                                     </span>
-                                    ⚡ <strong className="text-white">{gameActiveCounts[selectedGame] || 350}</strong> cao thủ đang ghép trận
+                                    ⚡ <strong className="text-white">{gameActiveCounts[selectedGame] || 350}</strong> {t("players_matchmaking")}
                                   </span>
                                   <span className="text-[10px] text-gray-400">Rank {gameTitles[selectedGame]}</span>
                                 </div>
@@ -1965,7 +2115,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
 
                           {selectedGame !== "BAU_CUA" ? (
                             <div>
-                              <span className="block text-[12px] text-[#F3E5AB]/60 font-semibold mb-2">Mức cược trận đấu (Coin):</span>
+                              <span className="block text-[12px] text-[#F3E5AB]/60 font-semibold mb-2">{t("wager_label")}</span>
                               <div className="grid grid-cols-4 gap-2">
                                 {[0, 10, 50, 100].map((c) => (
                                   <button
@@ -1980,16 +2130,22 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                             </div>
                           ) : (
                             <div className="text-[9.5px] text-[#F3E5AB]/75 border border-[#D4AF37]/10 p-3 rounded bg-black/25 flex flex-col gap-1 text-left">
-                              <span className="font-extrabold text-[#FF9F0A] uppercase tracking-wider block">🏆 CHẾ ĐỘ XẾP HẠNG BẦU CUA</span>
-                              <span className="leading-relaxed">Không có mức cược cố định khi tìm trận. Bạn sẽ đặt cược trực tiếp trong trận đấu bằng số Coin hiện có của mình!</span>
+                              <span className="font-extrabold text-[#FF9F0A] uppercase tracking-wider block">
+                                {lang === "vi" ? "🏆 CHẾ ĐỘ XẾP HẠNG BẦU CUA" : "🏆 BAU CUA RANKED MODE"}
+                              </span>
+                              <span className="leading-relaxed">
+                                {lang === "vi"
+                                  ? "Không có mức cược cố định khi tìm trận. Bạn sẽ đặt cược trực tiếp trong trận đấu bằng số Coin hiện có của mình!"
+                                  : "No fixed wager before queueing. You will place live bets during the match using your available Coins!"}
+                              </span>
                             </div>
                           )}
                           <button
                             onClick={handleStartMatchmaking}
-                            className="w-full pixel-btn pixel-btn-yellow py-3 text-xs font-bold gap-2"
+                            className="w-full pixel-btn pixel-btn-yellow py-3 text-xs font-bold gap-2 cursor-pointer"
                           >
                             <Swords className="w-4 h-4" />
-                            Tìm đối thủ xếp hạng
+                            {t("start_matchmaking")}
                           </button>
                         </div>
                       )}
@@ -1999,12 +2155,16 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                   {/* Lịch sử trận đấu gần đây */}
                   <div className="space-y-3">
                     <h3 className="text-xs text-[#D4AF37] uppercase font-bold tracking-wider border-b border-[#D4AF37]/15 pb-2">
-                      Lịch Sử Đấu Gần Nhất
+                      {lang === "vi" ? "Lịch Sử Đấu Gần Nhất" : "Recent Match History"}
                     </h3>
                     {loadingHistory ? (
-                      <div className="text-center py-6 text-[12px] text-[#F3E5AB]/60 uppercase animate-pulse">Đang tải lịch sử...</div>
+                      <div className="text-center py-6 text-[12px] text-[#F3E5AB]/60 uppercase animate-pulse">
+                        {lang === "vi" ? "Đang tải lịch sử..." : "Loading history..."}
+                      </div>
                     ) : matchHistory.length === 0 ? (
-                      <div className="text-center py-6 text-[12px] text-[#F3E5AB]/50 uppercase">Chưa tham gia đấu trận nào</div>
+                      <div className="text-center py-6 text-[12px] text-[#F3E5AB]/50 uppercase">
+                        {lang === "vi" ? "Chưa tham gia đấu trận nào" : "No matches played yet"}
+                      </div>
                     ) : (
                       <div className="space-y-2">
                         {matchHistory.map((m) => {
@@ -2021,11 +2181,13 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                             <div key={m.id} className="bg-[#1C1C18] border border-[#D4AF37]/10 p-3 rounded-xl flex justify-between items-center text-xs">
                               <div>
                                 <span className="font-bold text-white uppercase">{m.gameType === "CARO" ? "Gomoku" : m.gameType}</span>
-                                <span className="text-[#F3E5AB]/60 block text-[12px]">Đối thủ: @{opponent || "Bot"}</span>
+                                <span className="text-[#F3E5AB]/60 block text-[12px]">
+                                  {lang === "vi" ? "Đối thủ:" : "Opponent:"} @{opponent || "Bot"}
+                                </span>
                               </div>
                               <div className="text-right">
                                 <span className={`font-extrabold uppercase ${win ? "text-green-400" : draw ? "text-gray-400" : "text-red-400"}`}>
-                                  {win ? "Thắng" : draw ? "Hòa" : "Thua"}
+                                  {win ? (lang === "vi" ? "Thắng" : "Win") : draw ? (lang === "vi" ? "Hòa" : "Draw") : (lang === "vi" ? "Thua" : "Loss")}
                                 </span>
                                 {m.wager > 0 && (
                                   <span className="block font-mono text-[12px] text-[#D4AF37]">
@@ -2048,21 +2210,23 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
           {activeTab === "SHOP" && (
             <div className="space-y-6">
               <div className="flex justify-between items-center border-b border-[#D4AF37]/15 pb-3">
-                <h2 className="text-md font-bold uppercase text-white">Cửa Hàng Skin & Soundpack</h2>
+                <h2 className="text-md font-bold uppercase text-white">
+                  {lang === "vi" ? "Cửa Hàng Skin & Soundpack" : "Skin & Soundpack Shop"}
+                </h2>
                 <div className="flex gap-1.5 flex-wrap">
                   {[
-                    { id: "ALL", label: "Tất cả" },
-                    { id: "SYMBOL", label: "Quân cờ" },
-                    { id: "FRAME", label: "Khung ảnh" },
-                    { id: "THEME", label: "Bàn cờ" },
-                    { id: "SFX", label: "Hiệu ứng" },
-                    { id: "EMOJI", label: "Biểu cảm" },
-                    { id: "SKIN", label: "Skin Gà" },
+                    { id: "ALL", label: lang === "vi" ? "Tất cả" : "All" },
+                    { id: "SYMBOL", label: lang === "vi" ? "Quân cờ" : "Pieces" },
+                    { id: "FRAME", label: lang === "vi" ? "Khung ảnh" : "Frames" },
+                    { id: "THEME", label: lang === "vi" ? "Bàn cờ" : "Themes" },
+                    { id: "SFX", label: lang === "vi" ? "Hiệu ứng" : "Audio" },
+                    { id: "EMOJI", label: lang === "vi" ? "Biểu cảm" : "Emotes" },
+                    { id: "SKIN", label: lang === "vi" ? "Skin Gà" : "Skins" },
                   ].map((cat) => (
                     <button
                       key={cat.id}
                       onClick={() => setShopCategory(cat.id as any)}
-                      className={`text-[8.5px] uppercase px-2.5 py-1 rounded transition ${
+                      className={`text-[8.5px] uppercase px-2.5 py-1 rounded transition cursor-pointer ${
                         shopCategory === cat.id 
                           ? "bg-[#D4AF37] text-[#141412] font-bold" 
                           : "bg-[#1C1C18] text-[#F3E5AB]/60 hover:text-white"
@@ -2093,12 +2257,12 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                       <div>
                         <div className="flex justify-between items-start">
                           <span className="text-[12px] bg-[#D4AF37]/10 text-[#D4AF37] px-2 py-0.5 rounded font-bold font-mono">
-                            {item.type === "SYMBOL" ? "Quân cờ" :
-                             item.type === "FRAME" ? "Khung ảnh" :
-                             item.type === "THEME" ? "Bàn cờ" :
-                             item.type === "SFX" ? "Hiệu ứng" :
-                             item.type === "SKIN" ? "Ngoại hình Gà" :
-                             item.type === "EMOJI" ? "Biểu cảm" : item.type}
+                            {item.type === "SYMBOL" ? (lang === "vi" ? "Quân cờ" : "Pieces") :
+                             item.type === "FRAME" ? (lang === "vi" ? "Khung ảnh" : "Frame") :
+                             item.type === "THEME" ? (lang === "vi" ? "Bàn cờ" : "Theme") :
+                             item.type === "SFX" ? (lang === "vi" ? "Hiệu ứng" : "Audio") :
+                             item.type === "SKIN" ? (lang === "vi" ? "Ngoại hình Gà" : "Chicken Skin") :
+                             item.type === "EMOJI" ? (lang === "vi" ? "Biểu cảm" : "Emote") : item.type}
                           </span>
                           {!isOwned && (
                             <span className="text-[12px] text-white font-mono font-bold flex items-center gap-0.5">
@@ -2106,25 +2270,32 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                             </span>
                           )}
                         </div>
-                        <h4 className="font-bold text-white text-sm mt-2">{item.name}</h4>
-                        <p className="text-[12px] text-[#F3E5AB]/75 leading-relaxed mt-1">{item.description}</p>
+                        {(() => {
+                          const translated = translateItemNameAndDesc(item);
+                          return (
+                            <>
+                              <h4 className="font-bold text-white text-sm mt-2">{translated.name}</h4>
+                              <p className="text-[12px] text-[#F3E5AB]/75 leading-relaxed mt-1">{translated.description}</p>
+                            </>
+                          );
+                        })()}
                       </div>
 
                       <div className="flex gap-2">
                         {isOwned ? (
                           isEquipped ? (
                             <button className="w-full bg-[#1C1C18] border border-green-500/30 text-green-400 text-[12px] font-bold py-2 rounded-lg flex items-center justify-center gap-1 cursor-not-allowed">
-                              <Check className="w-3.5 h-3.5" /> Đang dùng
+                              <Check className="w-3.5 h-3.5" /> {lang === "vi" ? "Đang dùng" : "Equipped"}
                             </button>
                           ) : (
                             <button
                               onClick={() => {
                                 if (item.type === "SYMBOL") {
                                   showConfirm({
-                                    title: "Trang Bị Vị Trí Cờ",
-                                    message: "Bạn có muốn trang bị mẫu cờ này cho Quân Đen (Đi trước - X) hay Quân Trắng (Đi sau - O)?",
-                                    confirmText: "Quân Đen (X)",
-                                    cancelText: "Quân Trắng (O)",
+                                    title: lang === "vi" ? "Trang Bị Vị Trí Cờ" : "Equip Symbol Side",
+                                    message: lang === "vi" ? "Bạn có muốn trang bị mẫu cờ này cho Quân Đen (X) hay Quân Trắng (O)?" : "Do you want to equip this piece for Black (X) or White (O)?",
+                                    confirmText: lang === "vi" ? "Quân Đen (X)" : "Black (X)",
+                                    cancelText: lang === "vi" ? "Quân Trắng (O)" : "White (O)",
                                     onConfirm: () => handleEquipItem(item.id, "X"),
                                     onCancel: () => handleEquipItem(item.id, "O")
                                   });
@@ -2132,23 +2303,23 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                                   handleEquipItem(item.id);
                                 }
                               }}
-                              className="w-full pixel-btn pixel-btn-secondary text-[12px] font-bold py-2 rounded-lg transition"
+                              className="w-full pixel-btn pixel-btn-secondary text-[12px] font-bold py-2 rounded-lg transition cursor-pointer"
                             >
-                              Trang bị
+                              {lang === "vi" ? "Trang bị" : "Equip"}
                             </button>
                           )
                         ) : (
                           <button
                             onClick={() => handleBuyItem(item.id)}
-                            className="w-full pixel-btn pixel-btn-yellow text-[12px] font-bold py-2 rounded-lg transition"
+                            className="w-full pixel-btn pixel-btn-yellow text-[12px] font-bold py-2 rounded-lg transition cursor-pointer"
                           >
-                            Mua ngay
+                            {lang === "vi" ? "Mua ngay" : "Buy Now"}
                           </button>
                         )}
                         <button
                           onClick={() => { setGiftItemId(item.id); setShowGiftModal(true); }}
-                          className="bg-[#1C1C18] border border-[#D4AF37]/15 p-2 rounded-lg hover:border-[#D4AF37] transition"
-                          title="Tặng cho bạn bè"
+                          className="bg-[#1C1C18] border border-[#D4AF37]/15 p-2 rounded-lg hover:border-[#D4AF37] transition cursor-pointer"
+                          title={lang === "vi" ? "Tặng cho bạn bè" : "Gift to friend"}
                         >
                           <Gift className="w-3.5 h-3.5 text-[#D4AF37]" />
                         </button>
@@ -2159,12 +2330,12 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
 
                 if (shopCategory === "ALL") {
                   const CATEGORY_SECTIONS = [
-                    { id: "SYMBOL", title: "Quân cờ", icon: "⚔️" },
-                    { id: "FRAME", title: "Khung ảnh Avatar", icon: "🖼️" },
-                    { id: "THEME", title: "Giao diện Bàn cờ", icon: "🎨" },
-                    { id: "SFX", title: "Hiệu ứng & Âm thanh", icon: "🔊" },
-                    { id: "EMOJI", title: "Biểu cảm Vui vẻ", icon: "😀" },
-                    { id: "SKIN", title: "Ngoại hình Gà", icon: "🐔" },
+                    { id: "SYMBOL", title: lang === "vi" ? "Quân cờ" : "Chess Pieces", icon: "⚔️" },
+                    { id: "FRAME", title: lang === "vi" ? "Khung ảnh Avatar" : "Avatar Frames", icon: "🖼️" },
+                    { id: "THEME", title: lang === "vi" ? "Giao diện Bàn cờ" : "Board Themes", icon: "🎨" },
+                    { id: "SFX", title: lang === "vi" ? "Hiệu ứng & Âm thanh" : "SFX & Audio", icon: "🔊" },
+                    { id: "EMOJI", title: lang === "vi" ? "Biểu cảm Vui vẻ" : "Fun Emotes", icon: "😀" },
+                    { id: "SKIN", title: lang === "vi" ? "Ngoại hình Gà" : "Chicken Skins", icon: "🐔" },
                   ];
 
                   return (
@@ -2181,13 +2352,13 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                               <div className="flex items-center gap-2">
                                 <span className="text-lg">{sec.icon}</span>
                                 <h3 className="text-sm font-bold uppercase tracking-wider text-white">{sec.title}</h3>
-                                <span className="text-[12px] font-mono text-[#D4AF37]/60">({items.length} vật phẩm)</span>
+                                <span className="text-[12px] font-mono text-[#D4AF37]/60">({items.length} {lang === "vi" ? "vật phẩm" : "items"})</span>
                               </div>
                               <button
                                 onClick={() => setShopCategory(sec.id as any)}
-                                className="text-[11px] font-bold text-[#D4AF37] hover:text-white bg-[#D4AF37]/10 hover:bg-[#D4AF37]/25 px-3 py-1.5 rounded-lg border border-[#D4AF37]/30 transition flex items-center gap-1"
+                                className="text-[11px] font-bold text-[#D4AF37] hover:text-white bg-[#D4AF37]/10 hover:bg-[#D4AF37]/25 px-3 py-1.5 rounded-lg border border-[#D4AF37]/30 transition flex items-center gap-1 cursor-pointer"
                               >
-                                Xem thêm {hasMore ? `(+${items.length - 3})` : ""} &rarr;
+                                {lang === "vi" ? "Xem thêm" : "See more"} {hasMore ? `(+${items.length - 3})` : ""} &rarr;
                               </button>
                             </div>
 
@@ -2207,22 +2378,22 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                   <div className="space-y-4">
                     <div className="flex justify-between items-center bg-[#181814] border border-[#D4AF37]/20 p-4 rounded-xl">
                       <h3 className="text-sm font-bold uppercase text-[#D4AF37] flex items-center gap-2">
-                        <span>Danh mục:</span>
+                        <span>{lang === "vi" ? "Danh mục:" : "Category:"}</span>
                         <span className="text-white">
-                          {shopCategory === "SYMBOL" ? "Quân cờ" :
-                           shopCategory === "FRAME" ? "Khung ảnh" :
-                           shopCategory === "THEME" ? "Giao diện Bàn cờ" :
-                           shopCategory === "SFX" ? "Hiệu ứng & Âm thanh" :
-                           shopCategory === "SKIN" ? "Ngoại hình Gà" :
-                           shopCategory === "EMOJI" ? "Biểu cảm" : shopCategory}
+                          {shopCategory === "SYMBOL" ? (lang === "vi" ? "Quân cờ" : "Pieces") :
+                           shopCategory === "FRAME" ? (lang === "vi" ? "Khung ảnh" : "Frames") :
+                           shopCategory === "THEME" ? (lang === "vi" ? "Giao diện Bàn cờ" : "Themes") :
+                           shopCategory === "SFX" ? (lang === "vi" ? "Hiệu ứng & Âm thanh" : "SFX") :
+                           shopCategory === "SKIN" ? (lang === "vi" ? "Ngoại hình Gà" : "Skins") :
+                           shopCategory === "EMOJI" ? (lang === "vi" ? "Biểu cảm" : "Emotes") : shopCategory}
                         </span>
-                        <span className="text-[12px] font-mono text-[#F3E5AB]/60">({catItems.length} vật phẩm)</span>
+                        <span className="text-[12px] font-mono text-[#F3E5AB]/60">({catItems.length} {lang === "vi" ? "vật phẩm" : "items"})</span>
                       </h3>
                       <button
                         onClick={() => setShopCategory("ALL")}
-                        className="text-[11px] font-bold text-[#F3E5AB] hover:text-white bg-[#1C1C18] border border-[#D4AF37]/30 hover:border-[#D4AF37] px-3 py-1.5 rounded-lg transition flex items-center gap-1"
+                        className="text-[11px] font-bold text-[#F3E5AB] hover:text-white bg-[#1C1C18] border border-[#D4AF37]/30 hover:border-[#D4AF37] px-3 py-1.5 rounded-lg transition flex items-center gap-1 cursor-pointer"
                       >
-                        &larr; Tất cả danh mục
+                        &larr; {lang === "vi" ? "Tất cả danh mục" : "All Categories"}
                       </button>
                     </div>
 
@@ -2242,15 +2413,17 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
               <div className="flex flex-col md:flex-row md:justify-between md:items-end border-b border-[#D4AF37]/15 pb-4 gap-4">
                 <div>
                   <span className="inline-block bg-[#FF9F0A]/10 text-[#FF9F0A] border border-[#FF9F0A]/30 text-[12px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                    Mùa Giải 1
+                    {lang === "vi" ? "Mùa Giải 1" : "Season 1"}
                   </span>
-                  <h2 className="text-xl font-bold uppercase text-white mt-1">Battle Pass: Đêm Hoàng Kim</h2>
+                  <h2 className="text-xl font-bold uppercase text-white mt-1">
+                    {lang === "vi" ? "Battle Pass: Đêm Hoàng Kim" : "Battle Pass: Golden Night"}
+                  </h2>
                   
                   {/* Progress overview */}
                   <div className="mt-4 min-w-[280px] md:w-[380px] space-y-1.5">
                     <div className="flex justify-between items-end text-[12px]">
                       <span className="font-medium text-[#F3E5AB]/75">
-                        Cấp Battle Pass: <strong className="text-white font-mono text-xs">{profile.battlePassLevel} / 50</strong>
+                        {lang === "vi" ? "Cấp Battle Pass:" : "Battle Pass Level:"} <strong className="text-white font-mono text-xs">{profile.battlePassLevel} / 50</strong>
                       </span>
                       <span className="font-mono text-[#D4AF37]/90">{profile.battlePassExp} / {bpExpNeeded} XP</span>
                     </div>
@@ -2270,15 +2443,15 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                       className="bg-gradient-to-r from-[#D4AF37]/20 to-[#FF9F0A]/20 border border-[#D4AF37]/45 text-[#D4AF37]/60 text-[10.5px] uppercase font-bold px-4 py-2.5 rounded-lg flex items-center gap-1.5 cursor-not-allowed"
                     >
                       <Crown className="w-3.5 h-3.5 text-[#D4AF37]" />
-                      Đã kích hoạt Golden Chicken 👑
+                      {lang === "vi" ? "Đã kích hoạt Golden Chicken 👑" : "Golden Chicken Activated 👑"}
                     </button>
                   ) : (
                     <button
                       onClick={() => setActiveTab("SETTINGS")}
-                      className="bg-gradient-to-r from-[#D4AF37] to-[#FF9F0A] hover:brightness-110 text-[#141412] text-[10.5px] uppercase font-extrabold px-4 py-2.5 rounded-lg flex items-center gap-1.5 transition shadow-lg active:scale-95 shadow-[#FF9F0A]/10"
+                      className="bg-gradient-to-r from-[#D4AF37] to-[#FF9F0A] hover:brightness-110 text-[#141412] text-[10.5px] uppercase font-extrabold px-4 py-2.5 rounded-lg flex items-center gap-1.5 transition shadow-lg active:scale-95 shadow-[#FF9F0A]/10 cursor-pointer"
                     >
                       <Crown className="w-3.5 h-3.5" />
-                      Kích hoạt Golden Chicken
+                      {lang === "vi" ? "Kích hoạt Golden Chicken" : "Activate Golden Chicken"}
                     </button>
                   )}
                 </div>
@@ -2287,7 +2460,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
               {/* Rewards Path Layout */}
               <div className="bg-[#1C1C18]/60 p-5 rounded-2xl border border-[#D4AF37]/10 space-y-4">
                 <h3 className="text-xs font-extrabold text-white uppercase tracking-wider flex items-center gap-2">
-                  <span>🎁</span> LỘ TRÌNH PHẦN THƯỞNG MÙA GIẢI
+                  <span>🎁</span> {lang === "vi" ? "LỘ TRÌNH PHẦN THƯỞNG MÙA GIẢI" : "SEASON REWARD PATH"}
                 </h3>
                 
                 {/* Desktop Layout (Horizontal Scroll Track) */}
@@ -2302,12 +2475,16 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
 
                     {/* Spacer matching level label height */}
                     <div className="h-8 flex items-center justify-center">
-                      <span className="text-[12px] text-[#F3E5AB]/40 uppercase tracking-widest font-extrabold">Cấp Độ</span>
+                      <span className="text-[12px] text-[#F3E5AB]/40 uppercase tracking-widest font-extrabold">
+                        {lang === "vi" ? "Cấp Độ" : "Level"}
+                      </span>
                     </div>
 
                     {/* Free card label */}
                     <div className="h-[80px] bg-[#141412] border border-white/5 rounded-xl flex flex-col justify-center items-center text-center p-2">
-                      <span className="text-[12px] uppercase tracking-wider text-gray-400 font-bold mb-1">Miễn Phí</span>
+                      <span className="text-[12px] uppercase tracking-wider text-gray-400 font-bold mb-1">
+                        {lang === "vi" ? "Miễn Phí" : "Free"}
+                      </span>
                       <span className="text-[12px] uppercase tracking-wide font-black text-[#F3E5AB]/70">Free</span>
                     </div>
                   </div>
@@ -2323,15 +2500,15 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                       }}
                     >
                       {[
-                        { level: 1, freeVal: "50", freeIcon: "🥚", premiumTitle: "Khung Đêm", icon: <Crown className="w-5 h-5 text-[#D4AF37]" /> },
+                        { level: 1, freeVal: "50", freeIcon: "🥚", premiumTitle: lang === "vi" ? "Khung Đêm" : "Night Frame", icon: <Crown className="w-5 h-5 text-[#D4AF37]" /> },
                         { level: 2, freeVal: "100", freeIcon: "🥚", premiumTitle: "Beach Club", icon: <Music className="w-5 h-5 text-[#D4AF37]" /> },
-                        { level: 5, freeVal: "150", freeIcon: "🥚", premiumTitle: "Tinh Vân", icon: <Flag className="w-5 h-5 text-[#D4AF37]" /> },
-                        { level: 10, freeVal: "Khung Cát", freeIcon: "🦊", premiumTitle: "Chiến Binh", icon: <Gamepad2 className="w-5 h-5 text-[#D4AF37]" /> },
-                        { level: 15, freeVal: "200", freeIcon: "🥚", premiumTitle: "Xúc xắc", icon: <Dice5 className="w-5 h-5 text-[#D4AF37]" /> },
-                        { level: 20, freeVal: "Dưa Hấu", freeIcon: "🍉", premiumTitle: "Gà Hiệp Sĩ", icon: <ShieldAlert className="w-5 h-5 text-[#D4AF37]" /> },
+                        { level: 5, freeVal: "150", freeIcon: "🥚", premiumTitle: lang === "vi" ? "Tinh Vân" : "Nebula", icon: <Flag className="w-5 h-5 text-[#D4AF37]" /> },
+                        { level: 10, freeVal: lang === "vi" ? "Khung Cát" : "Sand Frame", freeIcon: "🦊", premiumTitle: lang === "vi" ? "Chiến Binh" : "Warrior", icon: <Gamepad2 className="w-5 h-5 text-[#D4AF37]" /> },
+                        { level: 15, freeVal: "200", freeIcon: "🥚", premiumTitle: lang === "vi" ? "Xúc xắc" : "Dice", icon: <Dice5 className="w-5 h-5 text-[#D4AF37]" /> },
+                        { level: 20, freeVal: lang === "vi" ? "Dưa Hấu" : "Watermelon", freeIcon: "🍉", premiumTitle: lang === "vi" ? "Gà Hiệp Sĩ" : "Knight Chick", icon: <ShieldAlert className="w-5 h-5 text-[#D4AF37]" /> },
                         { level: 30, freeVal: "300", freeIcon: "🥚", premiumTitle: "Cyber Neon", icon: <Flag className="w-5 h-5 text-[#D4AF37]" /> },
-                        { level: 40, freeVal: "400", freeIcon: "🥚", premiumTitle: "Tối Thượng", icon: <Smile className="w-5 h-5 text-[#D4AF37]" /> },
-                        { level: 50, freeVal: "500", freeIcon: "🥚", premiumTitle: "VIP Skin", icon: <Crown className="w-5 h-5 text-[#FF9F0A]" />, extra: "Hoàn tiền" }
+                        { level: 40, freeVal: "400", freeIcon: "🥚", premiumTitle: lang === "vi" ? "Tối Thượng" : "Ultimate", icon: <Smile className="w-5 h-5 text-[#D4AF37]" /> },
+                        { level: 50, freeVal: "500", freeIcon: "🥚", premiumTitle: "VIP Skin", icon: <Crown className="w-5 h-5 text-[#FF9F0A]" />, extra: lang === "vi" ? "Hoàn tiền" : "Refund" }
                       ].map((reward) => {
                         const isLevelUnlocked = profile.battlePassLevel >= reward.level;
                         const isPremiumUnlocked = profile.isPremium && isLevelUnlocked;
@@ -2384,10 +2561,12 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                               <span className={`text-[12px] font-extrabold uppercase font-mono tracking-wider ${
                                 isActive ? "text-[#D4AF37]" : isLevelUnlocked ? "text-gray-300" : "text-gray-500"
                               }`}>
-                                Cấp {reward.level}
+                                {lang === "vi" ? `Cấp ${reward.level}` : `Lvl ${reward.level}`}
                               </span>
                               {isActive && (
-                                <span className="text-[12px] text-[#D4AF37] font-bold -mt-0.5 tracking-tight">bạn ở đây</span>
+                                <span className="text-[12px] text-[#D4AF37] font-bold -mt-0.5 tracking-tight">
+                                  {lang === "vi" ? "bạn ở đây" : "you are here"}
+                                </span>
                               )}
                             </div>
 
@@ -2425,15 +2604,15 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                 {/* Mobile Layout (Vertical Grid List of Levels) */}
                 <div className="md:hidden space-y-3.5 mt-2">
                   {[
-                    { level: 1, freeVal: "50", freeIcon: "🥚", premiumTitle: "Khung Đêm", icon: <Crown className="w-4 h-4 text-[#D4AF37]" /> },
+                    { level: 1, freeVal: "50", freeIcon: "🥚", premiumTitle: lang === "vi" ? "Khung Đêm" : "Night Frame", icon: <Crown className="w-4 h-4 text-[#D4AF37]" /> },
                     { level: 2, freeVal: "100", freeIcon: "🥚", premiumTitle: "Beach Club", icon: <Music className="w-4 h-4 text-[#D4AF37]" /> },
-                    { level: 5, freeVal: "150", freeIcon: "🥚", premiumTitle: "Tinh Vân", icon: <Flag className="w-4 h-4 text-[#D4AF37]" /> },
-                    { level: 10, freeVal: "Khung Cát", freeIcon: "🦊", premiumTitle: "Chiến Binh", icon: <Gamepad2 className="w-4 h-4 text-[#D4AF37]" /> },
-                    { level: 15, freeVal: "200", freeIcon: "🥚", premiumTitle: "Xúc xắc", icon: <Dice5 className="w-4 h-4 text-[#D4AF37]" /> },
-                    { level: 20, freeVal: "Dưa Hấu", freeIcon: "🍉", premiumTitle: "Gà Hiệp Sĩ", icon: <ShieldAlert className="w-4 h-4 text-[#D4AF37]" /> },
+                    { level: 5, freeVal: "150", freeIcon: "🥚", premiumTitle: lang === "vi" ? "Tinh Vân" : "Nebula", icon: <Flag className="w-4 h-4 text-[#D4AF37]" /> },
+                    { level: 10, freeVal: lang === "vi" ? "Khung Cát" : "Sand Frame", freeIcon: "🦊", premiumTitle: lang === "vi" ? "Chiến Binh" : "Warrior", icon: <Gamepad2 className="w-4 h-4 text-[#D4AF37]" /> },
+                    { level: 15, freeVal: "200", freeIcon: "🥚", premiumTitle: lang === "vi" ? "Xúc xắc" : "Dice", icon: <Dice5 className="w-4 h-4 text-[#D4AF37]" /> },
+                    { level: 20, freeVal: lang === "vi" ? "Dưa Hấu" : "Watermelon", freeIcon: "🍉", premiumTitle: lang === "vi" ? "Gà Hiệp Sĩ" : "Knight Chick", icon: <ShieldAlert className="w-4 h-4 text-[#D4AF37]" /> },
                     { level: 30, freeVal: "300", freeIcon: "🥚", premiumTitle: "Cyber Neon", icon: <Flag className="w-4 h-4 text-[#D4AF37]" /> },
-                    { level: 40, freeVal: "400", freeIcon: "🥚", premiumTitle: "Tối Thượng", icon: <Smile className="w-4 h-4 text-[#D4AF37]" /> },
-                    { level: 50, freeVal: "500", freeIcon: "🥚", premiumTitle: "VIP Skin", icon: <Crown className="w-4 h-4 text-[#FF9F0A]" />, extra: "Hoàn tiền" }
+                    { level: 40, freeVal: "400", freeIcon: "🥚", premiumTitle: lang === "vi" ? "Tối Thượng" : "Ultimate", icon: <Smile className="w-4 h-4 text-[#D4AF37]" /> },
+                    { level: 50, freeVal: "500", freeIcon: "🥚", premiumTitle: "VIP Skin", icon: <Crown className="w-4 h-4 text-[#FF9F0A]" />, extra: lang === "vi" ? "Hoàn tiền" : "Refund" }
                   ].map((reward) => {
                     const isLevelUnlocked = profile.battlePassLevel >= reward.level;
                     const isPremiumUnlocked = profile.isPremium && isLevelUnlocked;
@@ -2459,11 +2638,11 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                             <span className={`text-[10.5px] font-extrabold uppercase font-mono tracking-wider ${
                               isActive ? "text-[#D4AF37]" : "text-white"
                             }`}>
-                              CẤP {reward.level}
+                              {lang === "vi" ? `CẤP ${reward.level}` : `LVL ${reward.level}`}
                             </span>
                             {isActive && (
                               <span className="text-[7.5px] bg-[#D4AF37]/20 border border-[#D4AF37]/45 text-[#D4AF37] px-1.5 py-0.5 rounded font-black uppercase tracking-tight">
-                                Bạn ở đây
+                                {lang === "vi" ? "Bạn ở đây" : "You are here"}
                               </span>
                             )}
                           </div>
@@ -2471,7 +2650,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                           <span className={`text-[12px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider ${
                             isLevelUnlocked ? "bg-green-500/10 text-green-400 border border-green-500/20" : "bg-gray-500/10 text-gray-400 border border-white/5"
                           }`}>
-                            {isLevelUnlocked ? "Đã Đạt ✓" : "Chưa Đạt 🔒"}
+                            {isLevelUnlocked ? (lang === "vi" ? "Đã Đạt ✓" : "Unlocked ✓") : (lang === "vi" ? "Chưa Đạt 🔒" : "Locked 🔒")}
                           </span>
                         </div>
 
@@ -2487,7 +2666,9 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                               {reward.freeIcon}
                             </div>
                             <div className="flex flex-col">
-                              <span className="text-[12px] text-gray-400 uppercase tracking-widest font-bold">Miễn Phí</span>
+                              <span className="text-[12px] text-gray-400 uppercase tracking-widest font-bold">
+                                {lang === "vi" ? "Miễn Phí" : "Free"}
+                              </span>
                               <span className="text-[9.5px] font-mono font-bold text-white leading-none mt-0.5">
                                 {reward.freeVal}
                               </span>
@@ -2536,7 +2717,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                 {/* Navigation scroll control - Desktop Only */}
                 <div className="hidden md:flex justify-between items-center border-t border-[#D4AF37]/10 pt-4 mt-2">
                   <span className="text-[8.5px] text-[#F3E5AB]/40 uppercase tracking-widest font-extrabold">
-                    * Mở khóa các cấp để nhận thưởng
+                    {lang === "vi" ? "* Mở khóa các cấp để nhận thưởng" : "* UNLOCK TIER LEVELS TO CLAIM REWARDS"}
                   </span>
                   
                   <div className="flex items-center gap-4">
@@ -2563,13 +2744,19 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
           {/* TAB: SETTINGS (TÀI KHOẢN & CÀI ĐẶT) */}
           {activeTab === "SETTINGS" && (
             <div className="space-y-6">
-              <h2 className="text-md font-bold uppercase text-white border-b border-[#D4AF37]/15 pb-3">Cài đặt tài khoản</h2>
+              <h2 className="text-md font-bold uppercase text-white border-b border-[#D4AF37]/15 pb-3">
+                {lang === "vi" ? "Cài đặt tài khoản" : "Account Settings"}
+              </h2>
               
               <div className="pixel-box-nested p-4 space-y-4">
-                <h3 className="text-xs font-bold text-white uppercase">Hồ sơ công khai</h3>
+                <h3 className="text-xs font-bold text-white uppercase">
+                  {lang === "vi" ? "Hồ sơ công khai" : "Public Profile"}
+                </h3>
                 <div className="space-y-3">
                   <div>
-                    <label className="block text-[12px] uppercase text-[#F3E5AB]/60 mb-2">Tên hiển thị (Username):</label>
+                    <label className="block text-[12px] uppercase text-[#F3E5AB]/60 mb-2">
+                      {lang === "vi" ? "Tên hiển thị (Username):" : "Display Name (Username):"}
+                    </label>
                     {editingUsername ? (
                       <div className="flex gap-2">
                         <input
@@ -2578,13 +2765,19 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                           onChange={(e) => setNewUsername(e.target.value)}
                           className="pixel-input flex-grow py-1 px-3"
                         />
-                        <button onClick={handleSaveUsername} className="bg-[#D4AF37] text-[#141412] px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase">Lưu</button>
-                        <button onClick={() => setEditingUsername(false)} className="bg-red-500 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase">Hủy</button>
+                        <button onClick={handleSaveUsername} className="bg-[#D4AF37] text-[#141412] px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase cursor-pointer">
+                          {lang === "vi" ? "Lưu" : "Save"}
+                        </button>
+                        <button onClick={() => setEditingUsername(false)} className="bg-red-500 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase cursor-pointer">
+                          {lang === "vi" ? "Hủy" : "Cancel"}
+                        </button>
                       </div>
                     ) : (
                       <div className="flex items-center justify-between bg-[#141412] p-3 rounded-lg border border-[#D4AF37]/10">
                         <span className="font-mono font-bold text-white">{profile.username}</span>
-                        <button onClick={() => setEditingUsername(true)} className="text-[#FF9F0A] text-[12px] uppercase font-bold hover:underline">Đổi Tên</button>
+                        <button onClick={() => setEditingUsername(true)} className="text-[#FF9F0A] text-[12px] uppercase font-bold hover:underline cursor-pointer">
+                          {lang === "vi" ? "Đổi Tên" : "Change Name"}
+                        </button>
                       </div>
                     )}
                   </div>
@@ -2595,20 +2788,20 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
               {profile.isPremium && (
                 <div className="pixel-box-nested p-4 border border-[#D4AF37]/35 bg-gradient-to-r from-[#1C1C18] to-[#D4AF37]/5 space-y-2">
                   <h3 className="text-xs font-bold text-[#D4AF37] uppercase flex items-center gap-1.5">
-                    👑 Trạng thái Premium Membership
+                    👑 {lang === "vi" ? "Trạng thái Premium Membership" : "Premium Membership Status"}
                   </h3>
                   <p className="text-[12px] text-[#F3E5AB]/85">
-                    Bạn đang là VIP Premium. Thời hạn sử dụng đến ngày:{" "}
+                    {lang === "vi" ? "Bạn đang là VIP Premium. Thời hạn sử dụng đến ngày: " : "You are a VIP Premium member. Valid until: "}
                     <strong className="text-white font-mono">
                       {profile.premiumUntil
-                        ? new Date(profile.premiumUntil).toLocaleString("vi-VN", {
+                        ? new Date(profile.premiumUntil).toLocaleString(lang === "vi" ? "vi-VN" : "en-US", {
                             hour: "2-digit",
                             minute: "2-digit",
                             day: "2-digit",
                             month: "2-digit",
                             year: "numeric",
                           })
-                        : "Vĩnh viễn"}
+                        : (lang === "vi" ? "Vĩnh viễn" : "Lifetime")}
                     </strong>
                   </p>
                 </div>
@@ -2617,34 +2810,40 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
               {/* VIP Premium purchase options */}
               <div className="pixel-box-nested p-4 space-y-4 border border-[#D4AF37]/35 bg-gradient-to-br from-[#1C1C18] to-[#D4AF37]/5">
                 <h3 className="text-xs font-extrabold text-white uppercase flex items-center gap-1.5">
-                  👑 Đăng Ký Premium Membership
+                  👑 {lang === "vi" ? "Đăng Ký Premium Membership" : "Subscribe Premium Membership"}
                 </h3>
                 <p className="text-[12px] text-[#F3E5AB]/85 leading-relaxed">
-                  Trở thành VIP để nhận các quyền lợi: Tắt quảng cáo, +15% EXP mỗi trận đấu, giảm 10% giá Cửa hàng, và nhận ngay Premium Track của Battle Pass mùa này.
+                  {lang === "vi"
+                    ? "Trở thành VIP để nhận các quyền lợi: Tắt quảng cáo, +15% EXP mỗi trận đấu, giảm 10% giá Cửa hàng, và nhận ngay Premium Track của Battle Pass mùa này."
+                    : "Become VIP to unlock: No Ads, +15% EXP boost, 10% Shop discount, and instant Battle Pass Premium Track access."}
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                   <div className="bg-[#141412] p-3 rounded-lg border border-[#D4AF37]/10 text-center">
-                    <span className="block text-[12px] text-[#F3E5AB]/50 uppercase font-semibold">Gói 1 Tháng</span>
+                    <span className="block text-[12px] text-[#F3E5AB]/50 uppercase font-semibold">
+                      {lang === "vi" ? "Gói 1 Tháng" : "1 Month Plan"}
+                    </span>
                     <span className="text-sm font-bold text-white font-mono block mt-1">69,000 VNĐ</span>
                     <button
                       onClick={() => handleBuyPremium(1)}
                       disabled={sepayRedirecting}
-                      className="bg-[#D4AF37] text-[#141412] text-[8.5px] uppercase font-extrabold w-full py-2 rounded-lg mt-3 transition hover:brightness-110 disabled:opacity-50"
+                      className="bg-[#D4AF37] text-[#141412] text-[8.5px] uppercase font-extrabold w-full py-2 rounded-lg mt-3 transition hover:brightness-110 disabled:opacity-50 cursor-pointer"
                     >
-                      {sepayRedirecting ? "Đang xử lý..." : "Đăng ký ngay"}
+                      {sepayRedirecting ? (lang === "vi" ? "Đang xử lý..." : "Processing...") : (lang === "vi" ? "Đăng ký ngay" : "Subscribe Now")}
                     </button>
                   </div>
 
                   <div className="bg-[#141412] p-3 rounded-lg border border-[#D4AF37]/10 text-center">
-                    <span className="block text-[12px] text-[#F3E5AB]/50 uppercase font-semibold">Gói 6 Tháng</span>
+                    <span className="block text-[12px] text-[#F3E5AB]/50 uppercase font-semibold">
+                      {lang === "vi" ? "Gói 6 Tháng" : "6 Month Plan"}
+                    </span>
                     <span className="text-sm font-bold text-white font-mono block mt-1">349,000 VNĐ</span>
                     <button
                       onClick={() => handleBuyPremium(6)}
                       disabled={sepayRedirecting}
-                      className="bg-gradient-to-r from-[#D4AF37] to-[#FF9F0A] text-[#141412] text-[8.5px] uppercase font-extrabold w-full py-2 rounded-lg mt-3 transition hover:brightness-110 disabled:opacity-50"
+                      className="bg-gradient-to-r from-[#D4AF37] to-[#FF9F0A] text-[#141412] text-[8.5px] uppercase font-extrabold w-full py-2 rounded-lg mt-3 transition hover:brightness-110 disabled:opacity-50 cursor-pointer"
                     >
-                      {sepayRedirecting ? "Đang xử lý..." : "Tiết kiệm 15%"}
+                      {sepayRedirecting ? (lang === "vi" ? "Đang xử lý..." : "Processing...") : (lang === "vi" ? "Tiết kiệm 15%" : "Save 15%")}
                     </button>
                   </div>
                 </div>
@@ -2694,17 +2893,17 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
               <div className="pixel-box-nested p-4 space-y-3 border border-rose-500/35 bg-gradient-to-r from-rose-950/40 via-[#1C1C18] to-[#141412]">
                 <h3 className="text-xs font-extrabold text-rose-400 uppercase flex items-center gap-1.5">
                   <LogOut className="w-4 h-4 text-rose-400" />
-                  Đăng Xuất Tài Khoản
+                  {lang === "vi" ? "Đăng Xuất Tài Khoản" : "Logout Account"}
                 </h3>
                 <p className="text-[12px] text-[#F3E5AB]/75 leading-relaxed font-sans">
-                  Thoát phiên làm việc hiện tại và quay trở về màn hình Đăng Nhập hoặc Đăng Ký tài khoản mới.
+                  {lang === "vi" ? "Thoát phiên làm việc hiện tại và quay trở về màn hình Đăng Nhập hoặc Đăng Ký tài khoản mới." : "Log out of current session and return to Login/Register screen."}
                 </p>
                 <button
                   onClick={signOutUser}
                   className="w-full bg-gradient-to-r from-rose-600 to-red-700 hover:from-rose-500 hover:to-red-600 text-white text-xs font-black uppercase tracking-wider py-3.5 rounded-xl transition shadow-lg flex items-center justify-center gap-2 active:scale-98 cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
-                  Đăng Xuất Khỏi Hệ Thống
+                  {lang === "vi" ? "Đăng Xuất Khỏi Hệ Thống" : "Sign Out of System"}
                 </button>
               </div>
             </div>
@@ -2714,37 +2913,39 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
           {activeTab === "SOCIAL" && (
             <div className="space-y-6">
               <div className="flex border-b border-[#D4AF37]/15 pb-3 justify-between items-center">
-                <h2 className="text-md font-bold uppercase text-white">Nông Trại & Social</h2>
+                <h2 className="text-md font-bold uppercase text-white">
+                  {lang === "vi" ? "Nông Trại & Social" : "Farm & Social"}
+                </h2>
                 <div className="flex gap-2">
                   <button 
                     onClick={() => setSocialSubTab("FRIENDS")}
-                    className={`px-3 py-1.5 rounded-lg text-[12px] uppercase font-bold border transition ${
+                    className={`px-3 py-1.5 rounded-lg text-[12px] uppercase font-bold border transition cursor-pointer ${
                       socialSubTab === "FRIENDS" 
                         ? "bg-[#D4AF37] border-[#D4AF37] text-[#141412]" 
                         : "bg-[#1C1C18] border-[#D4AF37]/15 text-[#F3E5AB]/75 hover:border-[#D4AF37]"
                     }`}
                   >
-                    Bạn Bè
+                    {lang === "vi" ? "Bạn Bè" : "Friends"}
                   </button>
                   <button 
                     onClick={() => setSocialSubTab("ACHIEVEMENTS")}
-                    className={`px-3 py-1.5 rounded-lg text-[12px] uppercase font-bold border transition ${
+                    className={`px-3 py-1.5 rounded-lg text-[12px] uppercase font-bold border transition cursor-pointer ${
                       socialSubTab === "ACHIEVEMENTS" 
                         ? "bg-[#D4AF37] border-[#D4AF37] text-[#141412]" 
                         : "bg-[#1C1C18] border-[#D4AF37]/15 text-[#F3E5AB]/75 hover:border-[#D4AF37]"
                     }`}
                   >
-                    Thành Tựu
+                    {lang === "vi" ? "Thành Tựu" : "Achievements"}
                   </button>
                   <button 
                     onClick={() => setSocialSubTab("GUILD")}
-                    className={`px-3 py-1.5 rounded-lg text-[12px] uppercase font-bold border transition ${
+                    className={`px-3 py-1.5 rounded-lg text-[12px] uppercase font-bold border transition cursor-pointer ${
                       socialSubTab === "GUILD" 
                         ? "bg-[#D4AF37] border-[#D4AF37] text-[#141412]" 
                         : "bg-[#1C1C18] border-[#D4AF37]/15 text-[#F3E5AB]/75 hover:border-[#D4AF37]"
                     }`}
                   >
-                    Chuồng Gà
+                    {lang === "vi" ? "Chuồng Gà" : "Chicken Coop"}
                   </button>
                   <button
                     onClick={() => {
@@ -2754,7 +2955,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                     className="px-3 py-1.5 rounded-lg text-[12px] uppercase font-bold bg-[#FF9F0A]/20 border border-[#FF9F0A]/40 text-[#FF9F0A] hover:bg-[#FF9F0A]/30 transition flex items-center gap-1 cursor-pointer"
                   >
                     <GiftIcon className="w-3.5 h-3.5" />
-                    Mã Giới Thiệu
+                    {lang === "vi" ? "Mã Giới Thiệu" : "Referral Code"}
                   </button>
                   <button
                     onClick={() => {
@@ -2764,7 +2965,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                     className="px-3 py-1.5 rounded-lg text-[12px] uppercase font-bold bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#FFD700] hover:bg-[#D4AF37]/30 transition flex items-center gap-1 cursor-pointer"
                   >
                     <Share2 className="w-3.5 h-3.5" />
-                    Chia Sẻ Chiến Thắng
+                    {lang === "vi" ? "Chia Sẻ Chiến Thắng" : "Share Victory"}
                   </button>
                 </div>
               </div>
@@ -2775,12 +2976,14 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                   {/* Friends lists */}
                   <div className="space-y-3 bg-[#1C1C18] p-4 rounded-xl border border-[#D4AF37]/10">
                     <span className="block text-[12px] text-[#F3E5AB]/60 uppercase tracking-wider font-semibold border-b border-[#D4AF37]/5 pb-2">
-                      Danh Sách Bạn Bè (Giới hạn 30 bạn)
+                      {lang === "vi" ? "Danh Sách Bạn Bè (Giới hạn 30 bạn)" : "Friends List (Limit 30)"}
                     </span>
                     
                     <div className="space-y-3">
                       {friends.length === 0 ? (
-                        <p className="text-[12px] text-[#F3E5AB]/50 text-center py-4">Chưa có bạn bè nào. Hãy gửi lời mời kết bạn bên dưới!</p>
+                        <p className="text-[12px] text-[#F3E5AB]/50 text-center py-4">
+                          {lang === "vi" ? "Chưa có bạn bè nào. Hãy gửi lời mời kết bạn bên dưới!" : "No friends yet. Send friend requests below!"}
+                        </p>
                       ) : (
                         friends.map((f) => {
                           const isOnline = onlineUsers.has(f.id);
@@ -2791,7 +2994,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                                 <div>
                                   <span className="font-bold text-white block">@{f.username}</span>
                                   <span className="text-[9.5px] text-[#F3E5AB]/60 block">
-                                    {isOnline ? "Trực tuyến" : "Ngoại tuyến"} • ELO: {f.eloGomoku || 1000} • Lv.{f.level || 1}
+                                    {isOnline ? (lang === "vi" ? "Trực tuyến" : "Online") : (lang === "vi" ? "Ngoại tuyến" : "Offline")} • ELO: {f.eloGomoku || 1000} • Lv.{f.level || 1}
                                   </span>
                                 </div>
                               </div>
@@ -2799,22 +3002,22 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                                 {isOnline && (
                                   <button
                                     onClick={() => handleInviteFriend(f.id, f.username)}
-                                    className="bg-[#D4AF37] hover:bg-[#FF9F0A] text-[#141412] py-1 px-3 rounded-lg text-[12px] font-bold transition"
+                                    className="bg-[#D4AF37] hover:bg-[#FF9F0A] text-[#141412] py-1 px-3 rounded-lg text-[12px] font-bold transition cursor-pointer"
                                   >
-                                    Mời
+                                    {lang === "vi" ? "Mời" : "Invite"}
                                   </button>
                                 )}
                                 <button
                                   onClick={() => handleBlockUser(f.id)}
-                                  className="bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white border border-red-500/20 py-1 px-2 rounded-lg text-[12px] font-bold transition"
+                                  className="bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white border border-red-500/20 py-1 px-2 rounded-lg text-[12px] font-bold transition cursor-pointer"
                                 >
-                                  Chặn
+                                  {lang === "vi" ? "Chặn" : "Block"}
                                 </button>
                                 <button
                                   onClick={() => handleRemoveFriend(f.id)}
-                                  className="bg-black/30 hover:bg-black/70 text-[#F3E5AB]/60 hover:text-white border border-[#D4AF37]/10 py-1 px-2 rounded-lg text-[12px] font-bold transition"
+                                  className="bg-black/30 hover:bg-black/70 text-[#F3E5AB]/60 hover:text-white border border-[#D4AF37]/10 py-1 px-2 rounded-lg text-[12px] font-bold transition cursor-pointer"
                                 >
-                                  Hủy
+                                  {lang === "vi" ? "Hủy" : "Remove"}
                                 </button>
                               </div>
                             </div>
@@ -2826,7 +3029,9 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                     {/* Lời mời kết bạn chờ duyệt */}
                     {pendingFriends.length > 0 && (
                       <div className="mt-4 pt-4 border-t border-[#D4AF37]/10 space-y-2">
-                        <span className="block text-[12px] text-yellow-500 uppercase tracking-wider font-semibold animate-pulse">Lời mời kết bạn đang chờ ({pendingFriends.length})</span>
+                        <span className="block text-[12px] text-yellow-500 uppercase tracking-wider font-semibold animate-pulse">
+                          {lang === "vi" ? `Lời mời kết bạn đang chờ (${pendingFriends.length})` : `Pending Requests (${pendingFriends.length})`}
+                        </span>
                         <div className="space-y-2">
                           {pendingFriends.map((req) => (
                             <div key={req.id} className="flex justify-between items-center text-xs bg-[#D4AF37]/5 p-2.5 rounded-lg border border-[#D4AF37]/15">
@@ -2837,15 +3042,15 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                               <div className="flex gap-1.5">
                                 <button
                                   onClick={() => handleAcceptFriendRequest(req.id)}
-                                  className="bg-[#D4AF37] hover:bg-[#FF9F0A] text-[#141412] py-1 px-3 rounded-lg text-[12px] font-bold transition"
+                                  className="bg-[#D4AF37] hover:bg-[#FF9F0A] text-[#141412] py-1 px-3 rounded-lg text-[12px] font-bold transition cursor-pointer"
                                 >
-                                  Đồng ý
+                                  {lang === "vi" ? "Đồng ý" : "Accept"}
                                 </button>
                                 <button
                                   onClick={() => handleRejectFriendRequest(req.id)}
-                                  className="bg-black/40 hover:bg-black/80 text-red-400 py-1 px-3 rounded-lg text-[12px] font-bold transition"
+                                  className="bg-black/40 hover:bg-black/80 text-red-400 py-1 px-3 rounded-lg text-[12px] font-bold transition cursor-pointer"
                                 >
-                                  Từ chối
+                                  {lang === "vi" ? "Từ chối" : "Decline"}
                                 </button>
                               </div>
                             </div>
@@ -2856,21 +3061,23 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
 
                     {/* Form Kết bạn bằng Username */}
                     <div className="mt-4 pt-4 border-t border-[#D4AF37]/10 space-y-2">
-                      <span className="block text-[12px] text-[#F3E5AB]/60 uppercase tracking-wider font-semibold">Kết bạn bằng Username</span>
+                      <span className="block text-[12px] text-[#F3E5AB]/60 uppercase tracking-wider font-semibold">
+                        {lang === "vi" ? "Kết bạn bằng Username" : "Add Friend by Username"}
+                      </span>
                       <div className="flex gap-2">
                         <input
                           type="text"
                           value={addFriendUsername}
                           onChange={(e) => setAddFriendUsername(e.target.value)}
-                          placeholder="Nhập chính xác username người chơi..."
+                          placeholder={lang === "vi" ? "Nhập chính xác username người chơi..." : "Enter exact username..."}
                           className="flex-1 pixel-input text-xs py-1.5 px-3 rounded-lg"
                         />
                         <button
                           onClick={handleSendFriendRequest}
                           disabled={addFriendLoading}
-                          className="pixel-btn pixel-btn-yellow text-[12px] py-1.5 px-4 font-bold"
+                          className="pixel-btn pixel-btn-yellow text-[12px] py-1.5 px-4 font-bold cursor-pointer"
                         >
-                          {addFriendLoading ? "Đang gửi..." : "Gửi lời mời"}
+                          {addFriendLoading ? (lang === "vi" ? "Đang gửi..." : "Sending...") : (lang === "vi" ? "Gửi lời mời" : "Send Request")}
                         </button>
                       </div>
                     </div>
@@ -2881,23 +3088,23 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                     <div className="bg-[#1C1C18] p-4 rounded-xl border border-[#D4AF37]/10 text-center space-y-3">
                       <h4 className="text-xs font-bold text-white uppercase flex items-center justify-center gap-1.5">
                         <Users className="w-4 h-4 text-[#D4AF37]" />
-                        Chuồng Gà Đang Hoạt Động
+                        {lang === "vi" ? "Chuồng Gà Đang Hoạt Động" : "Active Chicken Coop"}
                       </h4>
                       <p className="text-[12px] text-[#F3E5AB]/75 leading-relaxed">
-                        Bạn đang ở trong Chuồng Gà. Hãy chuyển qua trang quản lý Chuồng Gà để mời bạn bè, cày nhiệm vụ nâng cấp và bắt đầu đấu cờ!
+                        {lang === "vi" ? "Bạn đang ở trong Chuồng Gà. Hãy chuyển qua trang quản lý Chuồng Gà để mời bạn bè, cày nhiệm vụ nâng cấp và bắt đầu đấu cờ!" : "You are in a Chicken Coop. Go to Coop tab to invite friends and level up!"}
                       </p>
                       <div className="flex gap-2 justify-center">
                         <button
                           onClick={() => setSocialSubTab("GUILD")}
-                          className="pixel-btn pixel-btn-yellow py-2 px-6 text-[12px] font-bold"
+                          className="pixel-btn pixel-btn-yellow py-2 px-6 text-[12px] font-bold cursor-pointer"
                         >
-                          Vào Chuồng Gà
+                          {lang === "vi" ? "Vào Chuồng Gà" : "Open Coop"}
                         </button>
                         <button
                           onClick={handleLeaveParty}
-                          className="pixel-btn pixel-btn-secondary border-red-500/30 text-red-500 hover:bg-red-500/10 py-2 px-4 text-[12px] font-bold"
+                          className="pixel-btn pixel-btn-secondary border-red-500/30 text-red-500 hover:bg-red-500/10 py-2 px-4 text-[12px] font-bold cursor-pointer"
                         >
-                          Rời Chuồng
+                          {lang === "vi" ? "Rời Chuồng" : "Leave Coop"}
                         </button>
                       </div>
                     </div>
@@ -2905,16 +3112,16 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                     <div className="bg-[#1C1C18] p-4 rounded-xl border border-[#D4AF37]/10 text-center space-y-3">
                       <h4 className="text-xs font-bold text-white uppercase flex items-center justify-center gap-1.5">
                         <UserPlus className="w-4 h-4 text-[#D4AF37]" />
-                        Tạo Chuồng Gà
+                        {lang === "vi" ? "Tạo Chuồng Gà" : "Create Chicken Coop"}
                       </h4>
                       <p className="text-[12px] text-[#F3E5AB]/75 leading-relaxed">
-                        Tạo Chuồng Gà để cùng bạn bè nhận EXP thưởng thêm, làm nhiệm vụ thăng cấp và thách đấu cược Trứng!
+                        {lang === "vi" ? "Tạo Chuồng Gà để cùng bạn bè nhận EXP thưởng thêm, làm nhiệm vụ thăng cấp và thách đấu cược Trứng!" : "Create a Coop to earn bonus EXP, complete quests, and challenge friends!"}
                       </p>
                       <button
                         onClick={handleCreateParty}
-                        className="pixel-btn pixel-btn-yellow py-2 px-6 text-[12px] font-bold"
+                        className="pixel-btn pixel-btn-yellow py-2 px-6 text-[12px] font-bold cursor-pointer"
                       >
-                        Tạo Chuồng Gà
+                        {lang === "vi" ? "Tạo Chuồng Gà" : "Create Coop"}
                       </button>
                     </div>
                   )}
@@ -2927,7 +3134,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                   {/* Achievements progress */}
                   <div className="bg-[#1C1C18] p-4 rounded-xl border border-[#D4AF37]/10 space-y-2">
                     <div className="flex justify-between text-xs font-bold">
-                      <span className="text-white">Tiến trình Thành tựu</span>
+                      <span className="text-white">{lang === "vi" ? "Tiến trình Thành tựu" : "Achievement Progress"}</span>
                       <span className="text-[#D4AF37] font-mono">
                         {profile.achievementsUnlocked?.length || 0} / {ACHIEVEMENTS.length} ({Math.round(((profile.achievementsUnlocked?.length || 0) / ACHIEVEMENTS.length) * 100)}%)
                       </span>
@@ -2957,14 +3164,21 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                             {ach.icon}
                           </div>
                           <div className="overflow-hidden">
-                            <h4 className={`text-xs font-bold truncate ${unlocked ? "text-white" : "text-gray-400"}`}>
-                              {ach.name}
-                            </h4>
-                            <p className="text-[12px] text-[#F3E5AB]/65 leading-tight mt-0.5">
-                              {ach.description}
-                            </p>
+                            {(() => {
+                              const translated = translateAchievement(ach.id, ach.name, ach.description);
+                              return (
+                                <>
+                                  <h4 className={`text-xs font-bold truncate ${unlocked ? "text-white" : "text-gray-400"}`}>
+                                    {translated.name}
+                                  </h4>
+                                  <p className="text-[12px] text-[#F3E5AB]/65 leading-tight mt-0.5">
+                                    {translated.description}
+                                  </p>
+                                </>
+                              );
+                            })()}
                             <span className="text-[12px] text-[#D4AF37] font-mono block mt-1">
-                              {unlocked ? "✓ Đã mở" : `Thưởng: +${ach.rewardEggs} 🥚`}
+                              {unlocked ? (lang === "vi" ? "✓ Đã mở" : "✓ Unlocked") : (lang === "vi" ? `Thưởng: +${ach.rewardEggs} 🥚` : `Reward: +${ach.rewardEggs} 🥚`)}
                             </span>
                           </div>
                         </div>
@@ -2981,26 +3195,28 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                   <div className="bg-[#1C1C18] p-4 rounded-xl border border-[#D4AF37]/20 flex flex-col sm:flex-row justify-between items-center gap-4 bg-gradient-to-br from-[#1C1C18] to-[#D4AF37]/5">
                     <div className="text-left space-y-1">
                       <span className="bg-[#FF9F0A]/10 text-[#FF9F0A] border border-[#FF9F0A]/30 text-[12px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider">
-                        BẢNG ĐIỀU KHIỂN CHUỒNG GÀ (TỔ ĐỘI)
+                        {lang === "vi" ? "BẢNG ĐIỀU KHIỂN CHUỒNG GÀ (TỔ ĐỘI)" : "CHICKEN COOP DASHBOARD (PARTY)"}
                       </span>
-                      <h3 className="text-base font-extrabold text-white">🏡 Chuồng Gà Đồng Đội</h3>
+                      <h3 className="text-base font-extrabold text-white">
+                        {lang === "vi" ? "🏡 Chuồng Gà Đồng Đội" : "🏡 Chicken Coop Team"}
+                      </h3>
                       <p className="text-[12px] text-[#F3E5AB]/75 leading-relaxed">
-                        Nơi các chiến hữu cùng Chuồng tụ họp, trò chuyện thời gian thực và cày cuốc nâng cấp Chuồng!
+                        {lang === "vi" ? "Nơi các chiến hữu cùng Chuồng tụ họp, trò chuyện thời gian thực và cày cuốc nâng cấp Chuồng!" : "Where teammates gather, chat in realtime, and grind coop EXP!"}
                       </p>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
                       {activeParty && (
                         <div className="text-center bg-black/40 px-3 py-1.5 rounded-lg border border-[#D4AF37]/10 shrink-0 font-mono">
-                          <span className="text-[8.5px] text-[#F3E5AB]/50 block">CẤP CHUỒNG</span>
+                          <span className="text-[8.5px] text-[#F3E5AB]/50 block">{lang === "vi" ? "CẤP CHUỒNG" : "COOP LEVEL"}</span>
                           <span className="text-md font-bold text-[#D4AF37]">Lv.{activeParty.level || 1}</span>
                         </div>
                       )}
                       {activeParty && (
                         <button
                           onClick={handleLeaveParty}
-                          className="bg-black/40 hover:bg-[#FF3B30]/10 border border-[#FF3B30]/30 hover:border-[#FF3B30] text-red-500 hover:text-white px-3 py-2 rounded-lg text-[9.5px] font-bold uppercase transition"
+                          className="bg-black/40 hover:bg-[#FF3B30]/10 border border-[#FF3B30]/30 hover:border-[#FF3B30] text-red-500 hover:text-white px-3 py-2 rounded-lg text-[9.5px] font-bold uppercase transition cursor-pointer"
                         >
-                          Rời Chuồng
+                          {lang === "vi" ? "Rời Chuồng" : "Leave Coop"}
                         </button>
                       )}
                     </div>
@@ -3013,16 +3229,16 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                         <UserPlus className="w-6 h-6 text-[#D4AF37]" />
                       </div>
                       <div className="space-y-2 max-w-sm mx-auto">
-                        <h4 className="text-xs font-bold text-white uppercase">Bạn Chưa Gia Nhập Chuồng Gà</h4>
+                        <h4 className="text-xs font-bold text-white uppercase">{lang === "vi" ? "Bạn Chưa Gia Nhập Chuồng Gà" : "You Haven't Joined a Coop"}</h4>
                         <p className="text-[12px] text-[#F3E5AB]/70 leading-relaxed">
-                          Tạo ngay một Chuồng Gà mới và mời bạn bè vào cày chung để nâng cấp Chuồng và mở khóa nhiều phần quà!
+                          {lang === "vi" ? "Tạo ngay một Chuồng Gà mới và mời bạn bè vào cày chung để nâng cấp Chuồng và mở khóa nhiều phần quà!" : "Create a new Coop and invite friends to grind together and unlock rewards!"}
                         </p>
                       </div>
                       <button
                         onClick={handleCreateParty}
-                        className="pixel-btn pixel-btn-yellow py-2.5 px-8 text-xs font-bold"
+                        className="pixel-btn pixel-btn-yellow py-2.5 px-8 text-xs font-bold cursor-pointer"
                       >
-                        Khởi Tạo Chuồng Gà Mới
+                        {lang === "vi" ? "Khởi Tạo Chuồng Gà Mới" : "Create New Chicken Coop"}
                       </button>
                     </div>
                   ) : (
@@ -3031,7 +3247,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                       {/* EXP & Cấp độ */}
                       <div className="bg-[#1C1C18] p-4 rounded-xl border border-[#D4AF37]/10 space-y-2">
                         <div className="flex justify-between text-xs font-bold">
-                          <span className="text-white">Điểm EXP tích lũy Chuồng Gà</span>
+                          <span className="text-white">{lang === "vi" ? "Điểm EXP tích lũy Chuồng Gà" : "Coop Total EXP"}</span>
                           <span className="text-[#D4AF37] font-mono">
                             {activeParty.exp || 0} / {(activeParty.level || 1) * 100} EXP
                           </span>
@@ -3042,7 +3258,6 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                             style={{ width: `${Math.min(100, Math.floor(((activeParty.exp || 0) / ((activeParty.level || 1) * 100)) * 100))}%` }}
                           ></div>
                         </div>
-                        <p className="text-[8.5px] text-[#F3E5AB]/50">Cày các ván đấu cờ tại Đấu Trường để tích lũy EXP. Mỗi cấp Chuồng Gà tăng thêm +10% EXP cá nhân nhận được!</p>
                       </div>
 
                       {/* Hai cột: Chat thời gian thực & Thành viên */}
@@ -3050,13 +3265,15 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                         {/* Cột 1: Khung chat Chuồng Gà thời gian thực */}
                         <div className="bg-[#1C1C18] p-4 rounded-xl border border-[#D4AF37]/10 flex flex-col h-[280px] text-left animate-fade-in">
                           <span className="block text-[8.5px] text-[#F3E5AB]/60 uppercase tracking-wider font-semibold border-b border-[#D4AF37]/5 pb-1 shrink-0">
-                            💬 Trò chuyện trong Chuồng
+                            {lang === "vi" ? "💬 Trò chuyện trong Chuồng" : "💬 Coop Live Chat"}
                           </span>
                           
                           {/* Messages list */}
                           <div className="flex-grow overflow-y-auto my-3 space-y-2 pr-1 text-xs">
                             {partyMessages.length === 0 ? (
-                              <div className="text-[12px] text-[#F3E5AB]/30 text-center py-12">Chưa có tin nhắn nào trong Chuồng. Hãy gáy lên nào! 🐔</div>
+                              <div className="text-[12px] text-[#F3E5AB]/30 text-center py-12">
+                                {lang === "vi" ? "Chưa có tin nhắn nào trong Chuồng. Hãy gáy lên nào! 🐔" : "No messages yet. Say hi to your team! 🐔"}
+                              </div>
                             ) : (
                               partyMessages.map((msg, i) => (
                                 <div key={i} className="space-y-0.5 bg-black/15 p-2 rounded border border-[#D4AF37]/5">
@@ -3079,14 +3296,14 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                               onKeyDown={(e) => {
                                 if (e.key === "Enter") handleSendPartyChat();
                               }}
-                              placeholder="Nhập tin nhắn..."
+                              placeholder={lang === "vi" ? "Nhập tin nhắn..." : "Type a message..."}
                               className="flex-1 pixel-input text-xs py-1.5 px-3 rounded-lg"
                             />
                             <button
                               onClick={handleSendPartyChat}
-                              className="bg-[#D4AF37] hover:bg-[#FF9F0A] text-[#141412] px-4 rounded-lg text-xs font-bold transition shrink-0"
+                              className="bg-[#D4AF37] hover:bg-[#FF9F0A] text-[#141412] px-4 rounded-lg text-xs font-bold transition shrink-0 cursor-pointer"
                             >
-                              Gửi
+                              {lang === "vi" ? "Gửi" : "Send"}
                             </button>
                           </div>
                         </div>
@@ -3094,7 +3311,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                         {/* Cột 2: Thành viên & Mời bạn */}
                         <div className="bg-[#1C1C18] p-4 rounded-xl border border-[#D4AF37]/10 space-y-4 text-left">
                           <span className="block text-[8.5px] text-[#F3E5AB]/60 uppercase tracking-wider font-semibold border-b border-[#D4AF37]/5 pb-1">
-                            Thành Viên Trong Chuồng ({partyMembers.length}/5)
+                            {lang === "vi" ? `Thành Viên Trong Chuồng (${partyMembers.length}/5)` : `Coop Members (${partyMembers.length}/5)`}
                           </span>
                           
                           <div className="space-y-2 max-h-[140px] overflow-y-auto pr-1">
@@ -3109,7 +3326,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                                         {memberProfile?.username?.substring(0, 2).toUpperCase() || "..."}
                                       </div>
                                       {isLeader && (
-                                        <span className="absolute -top-1 -right-1 bg-yellow-500 text-black text-[12px] font-extrabold px-1 rounded-full border border-black" title="Chủ chuồng">
+                                        <span className="absolute -top-1 -right-1 bg-yellow-500 text-black text-[12px] font-extrabold px-1 rounded-full border border-black" title="Leader">
                                           👑
                                         </span>
                                       )}
@@ -3235,7 +3452,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
             {/* EXP bar */}
             <div className="space-y-1">
               <div className="flex justify-between text-[12px] font-mono">
-                <span>Kinh nghiệm:</span>
+                <span>{lang === "vi" ? "Kinh nghiệm:" : "Experience:"}</span>
                 <span>{profile.exp} / {expNeeded} XP</span>
               </div>
               <div className="w-full bg-black/40 h-2 rounded-full overflow-hidden border border-[#D4AF37]/10">
@@ -3251,7 +3468,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                 className="w-full bg-gradient-to-r from-[#D4AF37] to-[#FF9F0A] text-[#141412] py-2 rounded-lg text-[10px] font-extrabold uppercase transition hover:scale-[1.02] active:scale-95 flex items-center justify-center gap-1.5 shadow"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                {prestigeLoading ? "Đang tiến hành..." : "Kích Hoạt Danh Vọng"}
+                {prestigeLoading ? (lang === "vi" ? "Đang tiến hành..." : "Processing...") : (lang === "vi" ? "Kích Hoạt Danh Vọng" : "Activate Prestige")}
               </button>
             )}
 
@@ -3274,28 +3491,28 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                     elo: profile.eloGomoku ?? 100,
                   },
                   {
-                    name: "Battleship (Bắn Tàu)",
+                    name: "Battleship",
                     tier: profile.rankTierBattleship || 1,
                     division: profile.rankDivisionBattleship || 3,
                     points: profile.rankPointsBattleship || 0,
                     elo: profile.eloBattleship ?? 100,
                   },
                   {
-                    name: "Bầu Cua Tôm Cá",
+                    name: "Bau Cua (Dice)",
                     tier: profile.rankTierBauCua || 1,
                     division: profile.rankDivisionBauCua || 3,
                     points: profile.rankPointsBauCua || 0,
                     elo: profile.eloBauCua ?? 100,
                   },
                   {
-                    name: "Ô Ăn Quan",
+                    name: "O An Quan (Mancala)",
                     tier: (profile as any).rankTierOAnQuan || 1,
                     division: (profile as any).rankDivisionOAnQuan || 3,
                     points: (profile as any).rankPointsOAnQuan || 0,
                     elo: (profile as any).eloOAnQuan ?? 100,
                   },
                 ].map((gameRank, idx) => {
-                  const r = getRankFromElo(gameRank.elo);
+                  const r = getRankFromElo(gameRank.elo, lang);
                   const rpPercent = Math.min(100, Math.max(0, gameRank.points));
                   const colors = getRankCardColors(r.tier);
                   return (
@@ -3332,11 +3549,13 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
           <div className="pixel-box p-4 space-y-4">
             <h4 className="text-xs font-bold text-white flex items-center gap-1.5 border-b border-[#D4AF37]/10 pb-2">
               <Trophy className="w-4 h-4 text-[#FF9F0A]" />
-              Nhiệm vụ hàng ngày
+              {lang === "vi" ? "Nhiệm vụ hàng ngày" : "Daily Missions"}
             </h4>
 
             {loadingMissions ? (
-              <div className="text-center text-[12px] text-gray-400 uppercase py-3">Đang cập nhật...</div>
+              <div className="text-center text-[12px] text-gray-400 uppercase py-3">
+                {lang === "vi" ? "Đang cập nhật..." : "Updating..."}
+              </div>
             ) : (
               <div className="space-y-3">
                 {missions.map((m) => {
@@ -3345,7 +3564,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                     <div key={m.id} className="space-y-1">
                       <div className="flex justify-between text-[10.5px] leading-snug">
                         <span className={m.claimed ? "text-gray-500 line-through" : "text-white font-medium"}>
-                          {m.description}
+                          {translateMissionDescription(m.id, m.description)}
                         </span>
                         <span className="font-mono text-[9.5px] text-[#D4AF37]">
                           {m.progress}/{m.target}
@@ -3363,16 +3582,18 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                           {done && (
                             <button
                               onClick={() => handleClaimMission(m.id)}
-                              className="pixel-btn pixel-btn-yellow text-[12px] px-2 py-1 rounded transition shrink-0"
+                              className="pixel-btn pixel-btn-yellow text-[12px] px-2 py-1 rounded transition shrink-0 cursor-pointer"
                             >
-                              Nhận
+                              {lang === "vi" ? "Nhận" : "Claim"}
                             </button>
                           )}
                         </div>
                       )}
                       
                       {m.claimed && (
-                        <span className="text-[12px] text-green-400 font-mono block">✓ Đã nhận thưởng (+{m.rewardCoins} 🥚)</span>
+                        <span className="text-[12px] text-green-400 font-mono block">
+                          {lang === "vi" ? `✓ Đã nhận thưởng (+${m.rewardCoins} 🥚)` : `✓ Reward Claimed (+${m.rewardCoins} 🥚)`}
+                        </span>
                       )}
                     </div>
                   );
@@ -3386,21 +3607,21 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
             <div className="flex justify-between items-center border-b border-[#D4AF37]/10 pb-2">
               <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
                 <Calendar className="w-4 h-4 text-[#FF9F0A]" />
-                Điểm danh 7 ngày
+                {lang === "vi" ? "Điểm danh 7 ngày" : "7-Day Check-in"}
               </h4>
               <span className="text-[12px] bg-[#FF9F0A]/10 border border-[#FF9F0A]/35 text-[#FF9F0A] px-2 py-0.5 rounded font-mono font-bold">
-                Chuỗi: {profile.loginStreak}
+                {lang === "vi" ? `Chuỗi: ${profile.loginStreak}` : `Streak: ${profile.loginStreak}`}
               </span>
             </div>
 
             {/* Streak freezes */}
             <div className="flex justify-between items-center text-[12px] bg-[#141412] p-2 rounded-lg border border-[#D4AF37]/5">
-              <span>Đóng băng chuỗi: <strong className="font-mono text-[#D4AF37]">{profile.streakFreezes}</strong></span>
+              <span>{lang === "vi" ? "Đóng bằng chuỗi:" : "Streak Freeze:"} <strong className="font-mono text-[#D4AF37]">{profile.streakFreezes}</strong></span>
               <button
                 onClick={handleBuyStreakFreeze}
-                className="text-[12px] font-bold text-[#FF9F0A] hover:underline"
+                className="text-[12px] font-bold text-[#FF9F0A] hover:underline cursor-pointer"
               >
-                Mua (+10 🥚)
+                {lang === "vi" ? "Mua (+10 🥚)" : "Buy (+10 🥚)"}
               </button>
             </div>
 
@@ -3418,7 +3639,9 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                         : "bg-[#141412] border-[#D4AF37]/10 text-gray-400"
                     }`}
                   >
-                    <span className="text-[11px] text-[#F3E5AB]/80 font-semibold block mb-1">Ngày {day}</span>
+                    <span className="text-[11px] text-[#F3E5AB]/80 font-semibold block mb-1">
+                      {lang === "vi" ? `Ngày ${day}` : `Day ${day}`}
+                    </span>
                     <span className="font-mono text-xs text-[#FF9F0A] font-bold">+{claimCoins} 🥚</span>
                   </div>
                 );
@@ -3431,9 +3654,11 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
             <button
               onClick={handleClaimDaily}
               disabled={claimingDaily}
-              className="w-full pixel-btn pixel-btn-yellow py-2 text-[12px] font-bold transition"
+              className="w-full pixel-btn pixel-btn-yellow py-2 text-[12px] font-bold transition cursor-pointer"
             >
-              {claimingDaily ? "Đang nhận..." : "Điểm danh ngày"}
+              {claimingDaily 
+                ? (lang === "vi" ? "Đang nhận..." : "Claiming...") 
+                : (lang === "vi" ? "Điểm danh ngày" : "Check-in Today")}
             </button>
           </div>
 
@@ -3441,23 +3666,25 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
           <div className="pixel-box p-4 space-y-4">
             <h4 className="text-xs font-bold text-white flex items-center gap-1.5 border-b border-[#D4AF37]/10 pb-2">
               <Users className="w-4 h-4 text-[#FF9F0A]" />
-              Bạn bè trực tuyến
+              {lang === "vi" ? "Bạn bè trực tuyến" : "Online Friends"}
             </h4>
 
             <div className="space-y-3">
               {friends.length === 0 ? (
-                <div className="text-[12px] text-[#F3E5AB]/40 text-center py-2">Chưa có bạn bè</div>
+                <div className="text-[12px] text-[#F3E5AB]/40 text-center py-2">
+                  {lang === "vi" ? "Chưa có bạn bè" : "No friends"}
+                </div>
               ) : (
                 friends.slice(0, 10).map((f) => {
                   const isOnline = onlineUsers.has(f.id);
                   return (
                     <div key={f.id} className="flex justify-between items-center text-xs">
                       <div className="flex items-center gap-2">
-                        <span className={`w-2 h-2 rounded-full shrink-0 ${isOnline ? "bg-green-500" : "bg-gray-500"}`}></span>
+                        <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${isOnline ? "bg-green-500 animate-pulse" : "bg-gray-500"}`}></span>
                         <div className="max-w-[100px]">
                           <span className="font-bold text-white block truncate">@{f.username}</span>
                           <span className="text-[8.5px] text-[#F3E5AB]/50 block truncate">
-                            {isOnline ? "Trực tuyến" : "Ngoại tuyến"}
+                            {isOnline ? (lang === "vi" ? "Trực tuyến" : "Online") : (lang === "vi" ? "Ngoại tuyến" : "Offline")}
                           </span>
                         </div>
                       </div>
@@ -3465,9 +3692,9 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                         {isOnline && (
                           <button
                             onClick={() => handleInviteFriend(f.id, f.username)}
-                            className="pixel-btn pixel-btn-yellow px-2 py-1 text-[12px] font-bold transition"
+                            className="pixel-btn pixel-btn-yellow px-2 py-1 text-[12px] font-bold transition cursor-pointer"
                           >
-                            Mời
+                            {lang === "vi" ? "Mời" : "Invite"}
                           </button>
                         )}
                       </div>
@@ -3482,11 +3709,11 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
               <button
                 onClick={() => {
                   navigator.clipboard.writeText(`${window.location.origin}/?joinRoom=room-party-id`);
-                  showAlert("Đã sao chép Link mời tổ đội!");
+                  showAlert(lang === "vi" ? "Đã sao chép Link mời tổ đội!" : "Copied party invite link!");
                 }}
-                className="w-full bg-[#1C1C18] border border-[#D4AF37]/20 hover:border-[#D4AF37] text-white py-1.5 rounded text-[8.5px] font-bold uppercase transition flex items-center justify-center gap-1"
+                className="w-full bg-[#1C1C18] border border-[#D4AF37]/20 hover:border-[#D4AF37] text-white py-1.5 rounded text-[8.5px] font-bold uppercase transition flex items-center justify-center gap-1 cursor-pointer"
               >
-                <Link2 className="w-3 h-3" /> Tạo Tổ Đội
+                <Link2 className="w-3 h-3" /> {lang === "vi" ? "Tạo Tổ Đội" : "Create Party"}
               </button>
             </div>
           </div>
@@ -3883,10 +4110,10 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
       <VictoryShareModal
         isOpen={showVictoryShare}
         onClose={() => setShowVictoryShare(false)}
-        gameTitle={shareData.gameTitle}
-        winnerName={shareData.winnerName}
-        opponentName={shareData.opponentName}
-        scoreOrDetail={shareData.scoreOrDetail}
+        gameTitle={lang === "vi" ? "Cờ Caro" : "Gomoku"}
+        winnerName={profile?.username || (lang === "vi" ? "Gà Vui Vẻ" : "Happy Chicken")}
+        opponentName={lang === "vi" ? "Đối thủ" : "Opponent"}
+        scoreOrDetail={lang === "vi" ? "Thắng thuyết phục" : "Convincing Victory"}
         eloChange={shareData.eloChange}
         eggsEarned={shareData.eggsEarned}
       />
@@ -3904,15 +4131,21 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
             <div className="w-12 h-12 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 flex items-center justify-center mx-auto mb-3 text-[#FFD700]">
               <GiftIcon className="w-6 h-6 animate-bounce" />
             </div>
-            <h3 className="text-lg font-bold text-white uppercase mb-1">Mã Giới Thiệu Bạn Bè</h3>
+            <h3 className="text-lg font-bold text-white uppercase mb-1">
+              {lang === "vi" ? "Mã Giới Thiệu Bạn Bè" : "Friend Referral Code"}
+            </h3>
             <p className="text-xs text-gray-300 mb-4">
-              Nhập tên đăng nhập của người đã giới thiệu bạn để <strong className="text-[#FFD700]">cả 2 cùng nhận 200 Trứng Gà</strong>! 🥚
+              {lang === "vi" ? (
+                <>Nhập tên đăng nhập của người đã giới thiệu bạn để <strong className="text-[#FFD700]">cả 2 cùng nhận 200 Trứng Gà</strong>! 🥚</>
+              ) : (
+                <>Enter the username of the referrer so <strong className="text-[#FFD700]">both receive 200 Eggs</strong>! 🥚</>
+              )}
             </p>
             <input
               type="text"
               value={referrerInput}
               onChange={(e) => setReferrerInput(e.target.value)}
-              placeholder="Username người giới thiệu..."
+              placeholder={lang === "vi" ? "Username người giới thiệu..." : "Referrer username..."}
               className="w-full px-3 py-2 bg-[#141412] border border-[#D4AF37]/30 rounded-xl text-xs text-white focus:outline-none focus:border-[#D4AF37] mb-3"
             />
             <button
@@ -3920,7 +4153,11 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
               disabled={referralLoading}
               className="w-full py-2.5 bg-[#D4AF37] hover:bg-[#FFD700] text-black font-bold rounded-xl text-xs transition cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
             >
-              {referralLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : "Xác Nhận Nhận 200 Trứng 🎁"}
+              {referralLoading ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                lang === "vi" ? "Xác Nhận Nhận 200 Trứng 🎁" : "Confirm Claim 200 Eggs 🎁"
+              )}
             </button>
           </div>
         </div>

@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/providers/AuthProvider";
 import { AlertProvider } from "@/components/providers/AlertProvider";
+import { LanguageProvider } from "@/lib/i18n";
 import Script from "next/script";
 
 const geistSans = Geist({
@@ -45,9 +46,11 @@ export default function RootLayout({
             gtag('config', 'G-VPYBVCPZE1');
           `}
         </Script>
-        <AlertProvider>
-          <AuthProvider>{children}</AuthProvider>
-        </AlertProvider>
+        <LanguageProvider>
+          <AlertProvider>
+            <AuthProvider>{children}</AuthProvider>
+          </AlertProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

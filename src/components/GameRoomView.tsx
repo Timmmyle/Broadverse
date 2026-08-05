@@ -16,6 +16,7 @@ import {
 import confetti from "canvas-confetti";
 import { QRCodeSVG } from "qrcode.react";
 import { sound } from "@/lib/sound";
+import { useLanguage } from "@/lib/i18n";
 
 interface GameRoomViewProps {
   gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN";
@@ -32,6 +33,7 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
   const { profile, refreshProfile, loginWithGoogle } = useAuth();
   const { showAlert, showConfirm } = useAlert();
   const supabase = createClient();
+  const { lang } = useLanguage();
 
   const playMoveSFX = () => {
     if (typeof window === "undefined") return;
@@ -1059,6 +1061,18 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
     ? { username: `BOT [${details.difficulty}]`, level: 1, avatarFrame: "frame_default" } 
     : (isOnlineCreator ? room?.playerO : room?.playerX);
 
+  if (gameType === "O_AN_QUAN") {
+    return (
+      <OAnQuanView
+        mode={mode}
+        botDifficulty={details.difficulty === "EASY" ? "EASY" : "HARD"}
+        details={{ ...details, opponentUsername: getOpponentUsername() }}
+        onBack={onBack}
+        userProfile={profile}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen w-full flex flex-col bg-[#0f0f13] select-none text-white scanlines pb-10">
       
@@ -1116,17 +1130,21 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
       
       {/* Top Navigation */}
       <header className="w-full bg-[#16161c]/90 backdrop-blur-md border-b border-white/10 px-6 py-4 flex items-center justify-between">
-        <button onClick={onBack} className="pixel-btn pixel-btn-red py-2 px-3 text-[12px] flex items-center gap-2">
+        <button onClick={onBack} className="pixel-btn pixel-btn-red py-2 px-3 text-[12px] flex items-center gap-2 cursor-pointer">
           <ArrowLeft className="w-3 h-3" />
-          Rời Phòng
+          {lang === "vi" ? "Rời Phòng" : "Leave Room"}
         </button>
         
         <div className="text-center font-bold">
           <span className="block text-[12px] text-pixel-blue uppercase tracking-widest">
-            {gameType === "TIC_TAC_TOE" ? "Tic-Tac-Toe 3x3" : "Caro 12x12"}
+            {gameType === "TIC_TAC_TOE" 
+              ? (lang === "vi" ? "Caro 3x3" : "Tic-Tac-Toe 3x3") 
+              : (lang === "vi" ? "Gomoku (Caro 5)" : "Caro 12x12")}
           </span>
           <span className="text-[12px] text-pixel-yellow uppercase mt-1">
-            {mode === "BOT" ? "Luyện tập Bot" : `Đấu cược (${room?.wager || 0} Coin)`}
+            {mode === "BOT" 
+              ? (lang === "vi" ? "Luyện tập Bot" : "Bot Practice") 
+              : (lang === "vi" ? `Đấu cược (${room?.wager || 0} Coin)` : `Wager (${room?.wager || 0} Coins)`)}
           </span>
         </div>
 
@@ -1215,14 +1233,6 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
             </div>
           </div>
         </div>
-      ) : gameType === "O_AN_QUAN" ? (
-        <OAnQuanView
-          mode={mode}
-          botDifficulty={details.difficulty === "EASY" ? "EASY" : "HARD"}
-          details={{ ...details, opponentUsername: getOpponentUsername() }}
-          onBack={onBack}
-          userProfile={profile}
-        />
       ) : (
         /* GAME BOARD SCREEN (PLAYING & FINISHED) */
         <div className="flex-grow max-w-4xl w-full mx-auto px-4 mt-6 flex flex-col items-center space-y-6">

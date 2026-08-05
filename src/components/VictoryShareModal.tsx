@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { X, Share2, Download, Copy, Check, Sparkles, Trophy, Award, Flame, User } from "lucide-react";
+import { X, Share2, Download, Copy, Check, Sparkles, Trophy } from "lucide-react";
 import { sound } from "@/lib/sound";
+import { useLanguage } from "@/lib/i18n";
 
 interface VictoryShareModalProps {
   isOpen: boolean;
@@ -21,12 +22,13 @@ export default function VictoryShareModal({
   onClose,
   gameTitle,
   winnerName,
-  opponentName = "Đối thủ",
-  scoreOrDetail = "Thắng thuyết phục!",
-  rankTierName = "Hạng Gà",
+  opponentName = "Opponent",
+  scoreOrDetail = "Victory!",
+  rankTierName = "Chicken Tier",
   eloChange = 25,
   eggsEarned = 50,
 }: VictoryShareModalProps) {
+  const { lang, t } = useLanguage();
   const [copied, setCopied] = useState(false);
 
   if (!isOpen) return null;
@@ -47,7 +49,7 @@ export default function VictoryShareModal({
             sound.playClick();
             onClose();
           }}
-          className="absolute top-4 right-4 z-10 w-8 h-8 rounded-full bg-black/40 text-gray-400 hover:text-white flex items-center justify-center transition"
+          className="absolute top-4 right-4 z-10 w-8 h-8 rounded-full bg-black/40 text-gray-400 hover:text-white flex items-center justify-center transition cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
@@ -61,7 +63,7 @@ export default function VictoryShareModal({
           {/* Card Content Header */}
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#D4AF37] text-xs font-bold uppercase tracking-wider mb-4">
             <Sparkles className="w-3.5 h-3.5 animate-spin" style={{ animationDuration: '4s' }} />
-            Chiến Thắng Rực Rỡ • {gameTitle}
+            {lang === "vi" ? "Chiến Thắng Rực Rỡ" : "Glorious Victory"} • {gameTitle}
           </div>
 
           {/* Trophy & Winner Badge */}
@@ -76,21 +78,25 @@ export default function VictoryShareModal({
             {winnerName}
           </h2>
           <p className="text-xs text-[#FF9F0A] font-semibold mb-4">
-            Đã đánh bại <span className="text-white">{opponentName}</span> trong trận {gameTitle}!
+            {lang === "vi" ? (
+              <>Đã đánh bại <span className="text-white">{opponentName}</span> trong trận {gameTitle}!</>
+            ) : (
+              <>Defeated <span className="text-white">{opponentName}</span> in {gameTitle}!</>
+            )}
           </p>
 
           {/* Score & Rewards Box */}
           <div className="bg-[#141412]/80 border border-[#D4AF37]/20 rounded-xl p-4 my-4 grid grid-cols-3 gap-2 text-center backdrop-blur-md">
             <div>
-              <span className="text-[10px] text-gray-400 block uppercase">Thành Tích</span>
+              <span className="text-[10px] text-gray-400 block uppercase">{lang === "vi" ? "Thành Tích" : "Achievement"}</span>
               <span className="text-sm font-bold text-[#F3E5AB]">{scoreOrDetail}</span>
             </div>
             <div className="border-x border-[#D4AF37]/10">
-              <span className="text-[10px] text-gray-400 block uppercase">Cộng ELO</span>
+              <span className="text-[10px] text-gray-400 block uppercase">{lang === "vi" ? "Cộng ELO" : "ELO Gained"}</span>
               <span className="text-sm font-bold text-green-400">+{eloChange} ELO</span>
             </div>
             <div>
-              <span className="text-[10px] text-gray-400 block uppercase">Trứng Gà</span>
+              <span className="text-[10px] text-gray-400 block uppercase">{lang === "vi" ? "Trứng Gà" : "Eggs"}</span>
               <span className="text-sm font-bold text-[#FFD700]">+{eggsEarned} 🥚</span>
             </div>
           </div>
@@ -98,7 +104,7 @@ export default function VictoryShareModal({
           {/* Branding footer inside card */}
           <div className="flex items-center justify-between text-[11px] text-gray-400 pt-2 border-t border-white/5">
             <span className="font-bold text-[#D4AF37] tracking-wider">VUIGA.COM</span>
-            <span>Trứng đến Phượng Hoàng 🏆</span>
+            <span>{lang === "vi" ? "Trứng đến Phượng Hoàng 🏆" : "Egg to Phoenix 🏆"}</span>
           </div>
         </div>
 
@@ -106,14 +112,14 @@ export default function VictoryShareModal({
         <div className="p-4 bg-[#141412] border-t border-[#D4AF37]/15 flex flex-col gap-2">
           <button
             onClick={handleCopyLink}
-            className="w-full py-2.5 px-4 rounded-xl bg-[#D4AF37] hover:bg-[#FFD700] text-black font-bold text-sm flex items-center justify-center gap-2 transition shadow-lg shadow-[#D4AF37]/20"
+            className="w-full py-2.5 px-4 rounded-xl bg-[#D4AF37] hover:bg-[#FFD700] text-black font-bold text-sm flex items-center justify-center gap-2 transition shadow-lg shadow-[#D4AF37]/20 cursor-pointer"
           >
             {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-            {copied ? "Đã sao chép link game!" : "Sao chép Link chia sẻ (FB/Zalo/TikTok)"}
+            {copied ? (lang === "vi" ? "Đã sao chép link game!" : "Link copied!") : (lang === "vi" ? "Sao chép Link chia sẻ (FB/Zalo/TikTok)" : "Copy Share Link (FB/Zalo/TikTok)")}
           </button>
           
           <p className="text-[11px] text-center text-gray-400">
-            Khoe ngay chiến thắng lên mạng xã hội để rủ bạn bè vào thách đấu!
+            {lang === "vi" ? "Khoe ngay chiến thắng lên mạng xã hội để rủ bạn bè vào thách đấu!" : "Share your victory on social media to challenge your friends!"}
           </p>
         </div>
       </div>

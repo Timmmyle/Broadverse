@@ -210,12 +210,32 @@ export default function OAnQuanView({
 
   const getBoardThemeStyles = () => {
     if (equippedTheme === "theme_nature") {
-      return "bg-gradient-to-b from-[#0e2216] via-[#09170e] to-[#040a06] border-4 border-emerald-500/60 shadow-[0_0_35px_rgba(16,185,129,0.35)]";
+      return "bg-gradient-to-b from-[#122E1A] via-[#0C1F11] to-[#06120A] border-4 border-emerald-800/80 shadow-2xl";
     }
     if (equippedTheme === "theme_classic") {
-      return "bg-gradient-to-b from-[#1c140d] via-[#140e09] to-[#0a0704] border-4 border-amber-600/60 shadow-[0_0_35px_rgba(245,158,11,0.35)]";
+      return "bg-gradient-to-b from-[#2E1A0C] via-[#1F1108] to-[#120A05] border-4 border-amber-800/80 shadow-2xl";
     }
-    return "bg-gradient-to-b from-[#150a24] via-[#0d0617] to-[#06030b] border-4 border-purple-500/60 shadow-[0_0_35px_rgba(168,85,247,0.35)]";
+    return "bg-gradient-to-b from-[#170E28] via-[#0E081B] to-[#07040E] border-4 border-indigo-900/60 shadow-2xl";
+  };
+
+  const getPebbleStyle = () => {
+    const skin = userProfile?.equippedChickenSkin || "skin_default";
+    switch (skin) {
+      case "skin_samurai":
+        return "bg-gradient-to-br from-yellow-300 via-red-500 to-red-800 border border-yellow-200/60 shadow-[0_0_6px_rgba(239,68,68,0.7)]";
+      case "skin_ninja":
+        return "bg-gradient-to-br from-purple-300 via-fuchsia-500 to-purple-800 border border-purple-200/60 shadow-[0_0_6px_rgba(168,85,247,0.7)]";
+      case "skin_pirate":
+        return "bg-gradient-to-br from-amber-300 via-yellow-500 to-amber-700 border border-yellow-200/60 shadow-[0_0_6px_rgba(245,158,11,0.7)]";
+      case "skin_cyber":
+        return "bg-gradient-to-br from-cyan-300 via-blue-500 to-cyan-700 border border-cyan-200/60 shadow-[0_0_6px_rgba(6,182,212,0.7)]";
+      case "skin_phoenix":
+        return "bg-gradient-to-br from-yellow-300 via-orange-500 to-red-600 border border-yellow-200/60 shadow-[0_0_6px_rgba(249,115,22,0.7)]";
+      case "skin_discord":
+        return "bg-gradient-to-br from-[#8ea1ff] via-[#5865F2] to-[#404eed] border border-blue-200/60 shadow-[0_0_6px_rgba(88,101,242,0.7)]";
+      default:
+        return "bg-gradient-to-br from-amber-200 via-yellow-500 to-amber-600 border border-yellow-100/60 shadow-[0_0_6px_rgba(212,175,55,0.7)]";
+    }
   };
 
   // Xử lý chạy Animation các bước di chuyển
@@ -392,7 +412,7 @@ export default function OAnQuanView({
       elements.push(
         <div
           key={`stone-${i}`}
-          className="w-3 h-3 sm:w-4 sm:h-4 rounded-full bg-gradient-to-br from-emerald-300 via-teal-500 to-emerald-700 border border-emerald-200/60 shadow-[0_0_6px_rgba(16,185,129,0.7)] transform transition-all duration-300"
+          className={`w-3 h-3 sm:w-4 sm:h-4 rounded-full transform transition-all duration-300 ${getPebbleStyle()}`}
           style={{
             transform: `translate(${(i % 4) * 2 - 3}px, ${Math.floor(i / 4) * 2 - 3}px)`,
           }}

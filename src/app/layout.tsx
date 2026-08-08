@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Vuiga.com - Đấu Trí Trại Gà Vui Vẻ",
+  title: "Vuiga – Board Game Online Vui Nhì Việt Nam",
   description: "Hành trình từ Quả Trứng 🥚 đến Phượng Hoàng Lửa 🔥 - Hệ thống Tiến trình & Xếp hạng Boardgame Kê Vương.",
   icons: {
     icon: "/logo.png",

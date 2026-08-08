@@ -19,7 +19,7 @@ const translations: Record<Language, Record<string, string>> = {
     "eggs": "Trứng Gà",
     "upgrade": "Nâng Cấp",
     "logout": "Đăng xuất",
-    "slogan": "Đấu Trí Trại Gà Vui Vẻ",
+    "slogan": "Board Game Online Vui Nhì Việt Nam",
     "expires": "Hạn dùng",
     "permanent": "Vĩnh viễn",
 

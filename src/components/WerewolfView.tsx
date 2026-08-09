@@ -35,6 +35,7 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
   const [copiedLink, setCopiedLink] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
 
+
   // Phase countdown timer
   const [timeLeft, setTimeLeft] = useState<number>(0);
 
@@ -43,6 +44,14 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
 
   // Trạng thái hướng dẫn và thông báo chuyển lượt
   const [rolePopupDismissed, setRolePopupDismissed] = useState(false);
+
+  // Quick Chat states
+  const [qcCategory, setQcCategory] = useState<string | null>(null);
+  const [qcAction, setQcAction] = useState<string | null>(null);
+  const [qcTarget1, setQcTarget1] = useState<string>("");
+  const [qcTarget2, setQcTarget2] = useState<string>("");
+  const [qcRole, setQcRole] = useState<string>("");
+
   const [showTurnOverlay, setShowTurnOverlay] = useState(false);
   const [overlayText, setOverlayText] = useState("");
   const lastPhaseRef = useRef<string>("");
@@ -51,6 +60,48 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
   const stateRef = useRef<WerewolfState | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+
+  // Refs for auto scroll and scrolling behaviors
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+  const logScrollRef = useRef<HTMLDivElement>(null);
+  const isSelfScrolledRef = useRef(false);
+  const [showNewMessageIndicator, setShowNewMessageIndicator] = useState(false);
+
+  const handleChatScroll = () => {
+    const container = chatScrollRef.current;
+    if (!container) return;
+    const isAtBottom = container.scrollHeight - container.clientHeight - container.scrollTop < 45;
+    if (isAtBottom) {
+      isSelfScrolledRef.current = false;
+      setShowNewMessageIndicator(false);
+    } else {
+      isSelfScrolledRef.current = true;
+    }
+  };
+
+  // Auto scroll chat log
+  useEffect(() => {
+    const container = chatScrollRef.current;
+    if (!container || !gameState || gameState.chat.length === 0) return;
+
+    const lastMsg = gameState.chat[gameState.chat.length - 1];
+    const sentByMe = lastMsg.senderId === profile.id;
+
+    if (sentByMe || !isSelfScrolledRef.current) {
+      container.scrollTop = container.scrollHeight;
+      setShowNewMessageIndicator(false);
+    } else {
+      setShowNewMessageIndicator(true);
+    }
+  }, [gameState?.chat]);
+
+  // Auto scroll log events
+  useEffect(() => {
+    const container = logScrollRef.current;
+    if (container) {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [gameState?.logs]);
 
   useEffect(() => {
     stateRef.current = gameState;
@@ -475,7 +526,6 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
     };
   }, [mode, myRole]);
 
-  // Gửi tin nhắn chat
   const handleSendChat = async () => {
     if (!chatInput.trim() || !gameState) return;
     const text = chatInput.trim();
@@ -484,14 +534,32 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
     if (mode === "BOT") {
       setGameState(curr => {
         if (!curr) return null;
-        const next = addChatMessage(curr, profile.id, profile.username, text);
-        return next;
+        return addChatMessage(curr, profile.id, profile.username, text);
       });
     } else {
       await handleAction("CHAT", { text });
     }
   };
 
+  const handleSendQuickChat = async (text: string, metadata: any) => {
+    if (!gameState) return;
+    
+    if (mode === "BOT") {
+      setGameState(curr => {
+        if (!curr) return null;
+        return addChatMessage(curr, profile.id, profile.username, text, metadata);
+      });
+    } else {
+      await handleAction("CHAT", { text, metadata });
+    }
+
+    // Reset QC selections
+    setQcCategory(null);
+    setQcAction(null);
+    setQcTarget1("");
+    setQcTarget2("");
+    setQcRole("");
+  };
   // Thực hiện hành động ban đêm
   const handleNightActionClick = async (type: "MARK" | "EXECUTE" | "CHANGE_TARGET" | "INSPECT" | "PROTECT", targetId: string) => {
     if (mode === "BOT") {
@@ -584,6 +652,223 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
     ? "bg-gradient-to-br from-[#0d0915] via-[#120e24] to-[#07050b]" 
     : "bg-gradient-to-br from-[#1c1808] via-[#12110c] to-[#080705]";
 
+  // Quick Chat Helpers
+  const otherPlayers = gameState ? gameState.players.filter(p => p.id !== profile.id) : [];
+
+  let qcPreviewText = "";
+  let qcMetadata: any = null;
+
+  if (qcAction && gameState) {
+    const t1Name = gameState.players.find(p => p.id === qcTarget1)?.username || "";
+    const roleText = qcRole === "SEER" ? "Tiên Tri" : qcRole === "BODYGUARD" ? "Bảo Vệ" : qcRole === "VILLAGER" ? "Dân Làng" : "";
+    
+    if (qcAction === "SUSPECT") {
+      qcPreviewText = `Tôi nghi ngờ ${t1Name}!`;
+      qcMetadata = { category: "SUSPECT", action: "SUSPECT", targetId: qcTarget1 };
+    } else if (qcAction === "ACCUSE") {
+      qcPreviewText = `Tôi tố cáo ${t1Name} là Ma Sói 🐺!`;
+      qcMetadata = { category: "SUSPECT", action: "ACCUSE", targetId: qcTarget1 };
+    } else if (qcAction === "TRUST") {
+      qcPreviewText = `Tôi tin tưởng ${t1Name}.`;
+      qcMetadata = { category: "TRUST", action: "TRUST", targetId: qcTarget1 };
+    } else if (qcAction === "VOUCH") {
+      qcPreviewText = `Tôi đảm bảo ${t1Name} là người tốt phe Dân!`;
+      qcMetadata = { category: "TRUST", action: "VOUCH", targetId: qcTarget1 };
+    } else if (qcAction === "ROLE_REJECT") {
+      qcPreviewText = `Tôi bác bỏ việc ${t1Name} là ${roleText}!`;
+      qcMetadata = { category: "ANALYZE", action: "ROLE_REJECT", targetId: qcTarget1, predictedRole: qcRole };
+    } else if (qcAction === "LOCK_PREDICTION") {
+      qcPreviewText = `Tôi dự đoán ${t1Name} bị khóa là ${roleText}!`;
+      qcMetadata = { category: "ANALYZE", action: "LOCK_PREDICTION", targetId: qcTarget1, predictedRole: qcRole };
+    } else if (qcAction === "ROLE_CLAIM") {
+      qcPreviewText = `Tôi tự nhận mình là ${roleText}!`;
+      qcMetadata = { category: "ROLE", action: "ROLE_CLAIM", predictedRole: qcRole };
+    } else if (qcAction === "SEER_REVEAL") {
+      qcPreviewText = `Tôi là Tiên Tri! Tôi đã soi ${t1Name} là Ma Sói 🐺!`;
+      qcMetadata = { category: "ROLE", action: "SEER_REVEAL", targetId: qcTarget1 };
+    } else if (qcAction === "VOTE_CALL") {
+      qcPreviewText = `Mọi người biểu quyết treo cổ ${t1Name} đi!`;
+      qcMetadata = { category: "VOTE", action: "VOTE_CALL", targetId: qcTarget1 };
+    }
+  }
+
+  const renderQuickChatPanel = () => {
+    if (gameState?.phase !== "DAY_DISCUSSION" || !isAlive) return null;
+
+    return (
+      <div className="border-t border-white/10 pt-3 mt-2.5 font-sans relative">
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-[10px] font-extrabold uppercase text-purple-400 tracking-wider">Quick Chat Nhanh</span>
+          {(qcCategory || qcAction) && (
+            <button
+              onClick={() => {
+                setQcCategory(null);
+                setQcAction(null);
+                setQcTarget1("");
+                setQcTarget2("");
+                setQcRole("");
+              }}
+              className="text-[10px] text-slate-400 hover:text-white px-2 py-0.5 rounded bg-white/5 border border-white/10"
+            >
+              Hủy
+            </button>
+          )}
+        </div>
+
+        <div className="max-h-[140px] overflow-y-auto pr-1">
+          {/* 1. Chọn Category */}
+          {!qcCategory && (
+            <div className="grid grid-cols-2 gap-2 w-full">
+              <button 
+                onClick={() => setQcCategory("SUSPECT")} 
+                className="py-2.5 px-3 rounded-xl bg-purple-950/40 text-[11px] font-bold text-slate-200 border border-purple-500/25 hover:bg-purple-900/40 transition min-h-[38px] flex items-center justify-center gap-1.5"
+              >
+                🔍 Nghi ngờ
+              </button>
+              <button 
+                onClick={() => setQcCategory("TRUST")} 
+                className="py-2.5 px-3 rounded-xl bg-purple-950/40 text-[11px] font-bold text-slate-200 border border-purple-500/25 hover:bg-purple-900/40 transition min-h-[38px] flex items-center justify-center gap-1.5"
+              >
+                ❤️ Tin tưởng
+              </button>
+              <button 
+                onClick={() => setQcCategory("ANALYZE")} 
+                className="py-2.5 px-3 rounded-xl bg-purple-950/40 text-[11px] font-bold text-slate-200 border border-purple-500/25 hover:bg-purple-900/40 transition min-h-[38px] flex items-center justify-center gap-1.5"
+              >
+                📊 Phân tích
+              </button>
+              <button 
+                onClick={() => setQcCategory("ROLE")} 
+                className="py-2.5 px-3 rounded-xl bg-purple-950/40 text-[11px] font-bold text-slate-200 border border-purple-500/25 hover:bg-purple-900/40 transition min-h-[38px] flex items-center justify-center gap-1.5"
+              >
+                👑 Nhận vai
+              </button>
+              <button 
+                onClick={() => setQcCategory("VOTE")} 
+                className="py-2.5 px-3 rounded-xl bg-purple-950/40 text-[11px] font-bold text-slate-200 border border-purple-500/25 hover:bg-purple-900/40 transition min-h-[38px] flex items-center justify-center gap-1.5"
+              >
+                🗳 Bỏ phiếu
+              </button>
+              <button 
+                onClick={() => setQcCategory("DEFEND")} 
+                className="py-2.5 px-3 rounded-xl bg-purple-950/40 text-[11px] font-bold text-slate-200 border border-purple-500/25 hover:bg-purple-900/40 transition min-h-[38px] flex items-center justify-center gap-1.5"
+              >
+                🛡 Tự vệ
+              </button>
+            </div>
+          )}
+
+          {/* 2. Chọn Action */}
+          {qcCategory && !qcAction && (
+            <div className="grid grid-cols-6 gap-2 items-center w-full">
+              <button 
+                onClick={() => setQcCategory(null)} 
+                className="col-span-1 py-2.5 rounded-xl bg-slate-800 text-[12px] font-black text-white hover:bg-slate-700 transition min-h-[38px] flex items-center justify-center"
+              >
+                ←
+              </button>
+              <div className="col-span-5 grid grid-cols-2 gap-2">
+                {qcCategory === "SUSPECT" && (
+                  <>
+                    <button onClick={() => setQcAction("SUSPECT")} className="py-2.5 px-2 rounded-xl bg-purple-900/30 text-[11px] font-bold text-slate-200 border border-purple-500/15 hover:bg-purple-900/55 transition min-h-[38px] flex items-center justify-center">Nghi ngờ</button>
+                    <button onClick={() => setQcAction("ACCUSE")} className="py-2.5 px-2 rounded-xl bg-purple-900/30 text-[11px] font-bold text-slate-200 border border-purple-500/15 hover:bg-purple-900/55 transition min-h-[38px] flex items-center justify-center">Tố cáo Sói 🐺</button>
+                  </>
+                )}
+                {qcCategory === "TRUST" && (
+                  <>
+                    <button onClick={() => setQcAction("TRUST")} className="py-2.5 px-2 rounded-xl bg-purple-900/30 text-[11px] font-bold text-slate-200 border border-purple-500/15 hover:bg-purple-900/55 transition min-h-[38px] flex items-center justify-center">Tin tưởng</button>
+                    <button onClick={() => setQcAction("VOUCH")} className="py-2.5 px-2 rounded-xl bg-purple-900/30 text-[11px] font-bold text-slate-200 border border-purple-500/15 hover:bg-purple-900/55 transition min-h-[38px] flex items-center justify-center">Đảm bảo tốt</button>
+                  </>
+                )}
+                {qcCategory === "ANALYZE" && (
+                  <>
+                    <button onClick={() => setQcAction("ROLE_REJECT")} className="py-2.5 px-2 rounded-xl bg-purple-900/30 text-[11px] font-bold text-slate-200 border border-purple-500/15 hover:bg-purple-900/55 transition min-h-[38px] flex items-center justify-center">Bác bỏ vai</button>
+                    <button onClick={() => setQcAction("LOCK_PREDICTION")} className="py-2.5 px-2 rounded-xl bg-purple-900/30 text-[11px] font-bold text-slate-200 border border-purple-500/15 hover:bg-purple-900/55 transition min-h-[38px] flex items-center justify-center">Dự đoán Lock</button>
+                  </>
+                )}
+                {qcCategory === "ROLE" && (
+                  <>
+                    <button onClick={() => setQcAction("ROLE_CLAIM")} className="py-2.5 px-2 rounded-xl bg-purple-900/30 text-[11px] font-bold text-slate-200 border border-purple-500/15 hover:bg-purple-900/55 transition min-h-[38px] flex items-center justify-center">Tự nhận vai</button>
+                    {myRole === "SEER" && (
+                      <button onClick={() => setQcAction("SEER_REVEAL")} className="py-2.5 px-2 rounded-xl bg-purple-900/30 text-[11px] font-bold text-slate-200 border border-purple-500/15 hover:bg-purple-900/55 transition min-h-[38px] flex items-center justify-center">Soi ra Sói</button>
+                    )}
+                  </>
+                )}
+                {qcCategory === "VOTE" && (
+                  <>
+                    <button onClick={() => setQcAction("VOTE_CALL")} className="py-2.5 px-2 rounded-xl bg-purple-900/30 text-[11px] font-bold text-slate-200 border border-purple-500/15 hover:bg-purple-900/55 transition min-h-[38px] flex items-center justify-center">Kêu gọi vote</button>
+                    <button onClick={() => handleSendQuickChat("Hôm nay chúng ta bỏ qua không treo ai nhé!", { category: "VOTE", action: "VOTE_SKIP" })} className="py-2.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-[11px] font-extrabold text-white transition min-h-[38px] flex items-center justify-center">Bỏ qua vote</button>
+                  </>
+                )}
+                {qcCategory === "DEFEND" && (
+                  <>
+                    <button onClick={() => handleSendQuickChat("Tôi hoàn toàn trong sạch, không phải Sói!", { category: "DEFEND", action: "DEFEND" })} className="py-2.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-[11px] font-extrabold text-white transition min-h-[38px] flex items-center justify-center">Trong sạch 🛡</button>
+                    <button onClick={() => handleSendQuickChat("Đừng vote treo tôi, tôi là người tốt!", { category: "DEFEND", action: "DEFEND_VOTE" })} className="py-2.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-[11px] font-extrabold text-white transition min-h-[38px] flex items-center justify-center">Đừng treo tôi</button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 3. Chọn Target / Role */}
+          {qcAction && (
+            <div className="grid grid-cols-6 gap-2 items-center w-full">
+              <button
+                onClick={() => {
+                  setQcAction(null);
+                  setQcTarget1("");
+                  setQcRole("");
+                }}
+                className="col-span-1 py-2.5 rounded-xl bg-slate-800 text-[12px] font-black text-white hover:bg-slate-700 transition min-h-[38px] flex items-center justify-center"
+              >
+                ←
+              </button>
+
+              <div className="col-span-5">
+                {/* Cần Target 1 */}
+                {["SUSPECT", "ACCUSE", "TRUST", "VOUCH", "ROLE_REJECT", "LOCK_PREDICTION", "SEER_REVEAL", "VOTE_CALL"].includes(qcAction) && !qcTarget1 && (
+                  <div className="grid grid-cols-3 gap-1.5 w-full">
+                    {otherPlayers.map(p => (
+                      <button 
+                        key={p.id} 
+                        onClick={() => setQcTarget1(p.id)} 
+                        className="py-2 px-1 rounded-xl bg-purple-950 text-[11px] font-bold text-slate-300 border border-purple-500/20 hover:bg-purple-900 transition font-mono min-h-[36px] flex items-center justify-center truncate"
+                      >
+                        {p.username}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Cần Role */}
+                {((["ROLE_REJECT", "LOCK_PREDICTION"].includes(qcAction) && qcTarget1) || qcAction === "ROLE_CLAIM") && !qcRole && (
+                  <div className="grid grid-cols-3 gap-1.5 w-full">
+                    <button onClick={() => setQcRole("SEER")} className="py-2 px-1 rounded-xl bg-purple-950 text-[11px] font-bold text-slate-300 border border-purple-500/20 hover:bg-purple-900 transition min-h-[36px] flex items-center justify-center">🔮 Tiên Tri</button>
+                    <button onClick={() => setQcRole("BODYGUARD")} className="py-2 px-1 rounded-xl bg-purple-950 text-[11px] font-bold text-slate-300 border border-purple-500/20 hover:bg-purple-900 transition min-h-[36px] flex items-center justify-center">🛡 Bảo Vệ</button>
+                    <button onClick={() => setQcRole("VILLAGER")} className="py-2 px-1 rounded-xl bg-purple-950 text-[11px] font-bold text-slate-300 border border-purple-500/20 hover:bg-purple-900 transition min-h-[36px] flex items-center justify-center">👤 Dân Làng</button>
+                  </div>
+                )}
+
+                {/* Xem trước và Gửi */}
+                {qcPreviewText && (
+                  <div className="w-full flex items-center justify-between bg-purple-950/20 p-2 rounded-xl border border-purple-500/25">
+                    <span className="text-[11px] text-slate-300 italic truncate max-w-[70%] font-medium">{qcPreviewText}</span>
+                    <button
+                      onClick={() => handleSendQuickChat(qcPreviewText, qcMetadata)}
+                      className="py-2 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] text-white font-extrabold transition shadow min-h-[36px] flex items-center justify-center"
+                    >
+                      Gửi
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   const phaseTitle = {
     LOBBY: "PHÒNG CHỜ",
     ROLE_REVEAL: "XEM VAI TRÒ",
@@ -621,7 +906,7 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
           <div>
             <h1 className="text-[13px] font-bold text-purple-400 uppercase tracking-widest">Ma Sói 🐺 Vuiga</h1>
             <span className="text-[10px] text-slate-400 font-mono">
-              Chế độ: {mode === "BOT" ? "Đấu với Bot 🤖" : "Mời bạn bè 👥"}
+              Chế độ: {mode === "BOT" ? "Đấu với Bot 🤖" : (mode === "RANDOM" ? "Đấu Xếp Hạng 🏆" : "Mời bạn bè 👥")}
             </span>
           </div>
         </div>
@@ -804,16 +1089,14 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
                     </span>
                     
                     {/* Role Card display */}
-                    {p.alive && (
-                      <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                        {role === "WEREWOLF" && "🐺 Ma Sói"}
-                        {role === "SEER" && "🔮 Tiên Tri"}
-                        {role === "BODYGUARD" && "🛡 Bảo Vệ"}
-                        {role === "VILLAGER" && "👤 Dân Làng"}
-                        {!role && isMe && "Đang bốc bài..."}
-                        {!role && !isMe && "Vai ẩn"}
-                      </span>
-                    )}
+                    <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                      {role === "WEREWOLF" && "🐺 Ma Sói"}
+                      {role === "SEER" && "🔮 Tiên Tri"}
+                      {role === "BODYGUARD" && "🛡 Bảo Vệ"}
+                      {role === "VILLAGER" && "👤 Dân Làng"}
+                      {!role && isMe && "Đang bốc bài..."}
+                      {!role && !isMe && (p.alive ? "Vai ẩn" : "Đã chết 💀")}
+                    </span>
                   </div>
 
                   {/* ACTION CONTROLS / OVERLAYS PER CARD */}
@@ -993,11 +1276,15 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
             </div>
 
             {/* Tab contents (Render cả 2 cạnh nhau hoặc cuộn) */}
-            <div className="flex-1 p-3 flex flex-col md:grid md:grid-rows-2 gap-3 overflow-y-auto max-h-[320px] md:max-h-none">
+            <div className="flex-1 p-3 flex flex-col md:grid md:grid-rows-2 gap-3 min-h-0">
               
               {/* KHU VỰC CHAT */}
-              <div className="flex-1 flex flex-col bg-black/30 border border-white/5 rounded-2xl p-2.5 overflow-hidden">
-                <div className="flex-1 overflow-y-auto space-y-2 mb-2 pr-1 max-h-[150px] md:max-h-none">
+              <div className="flex-1 flex flex-col bg-black/30 border border-white/5 rounded-2xl p-2.5 overflow-hidden min-h-0 relative">
+                <div 
+                  ref={chatScrollRef}
+                  onScroll={handleChatScroll}
+                  className="flex-1 overflow-y-auto space-y-2 mb-2 pr-1 h-[140px] md:h-auto min-h-0"
+                >
                   {gameState.chat.length === 0 ? (
                     <div className="text-[10px] text-slate-600 text-center mt-6">
                       Chưa có tin nhắn nào. Chat mở vào Ban Ngày.
@@ -1012,31 +1299,27 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
                   )}
                 </div>
 
-                {/* Input chat */}
-                {gameState.phase === "DAY_DISCUSSION" && isAlive && (
-                  <div className="flex gap-1.5">
-                    <input 
-                      type="text" 
-                      value={chatInput}
-                      onChange={(e) => setChatInput(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && handleSendChat()}
-                      placeholder="Nhập tin nhắn suy luận..."
-                      className="flex-1 px-3 py-1.5 rounded-xl border border-white/10 bg-[#0d0915] text-[11px] text-white focus:outline-none focus:border-purple-500 transition font-sans"
-                    />
-                    <button 
-                      onClick={handleSendChat}
-                      className="p-1.5 rounded-xl bg-purple-600 text-white hover:bg-purple-500 transition"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                {/* Floating "↓ Tin nhắn mới" Indicator */}
+                {showNewMessageIndicator && (
+                  <button
+                    onClick={() => {
+                      const container = chatScrollRef.current;
+                      if (container) {
+                        container.scrollTop = container.scrollHeight;
+                      }
+                      setShowNewMessageIndicator(false);
+                    }}
+                    className="absolute bottom-12 left-1/2 -translate-x-1/2 px-3 py-1 bg-purple-600/90 border border-purple-400 text-[10px] text-white font-bold rounded-full shadow-md backdrop-blur-sm animate-bounce z-30 font-sans"
+                  >
+                    ↓ Tin nhắn mới
+                  </button>
                 )}
+                {renderQuickChatPanel()}
               </div>
-
               {/* KHU VỰC NHẬT KÝ GAME LOG */}
-              <div className="flex-1 bg-black/20 border border-white/5 rounded-2xl p-2.5 overflow-y-auto max-h-[150px] md:max-h-none">
+              <div className="flex-1 bg-black/20 border border-white/5 rounded-2xl p-2.5 flex flex-col overflow-hidden min-h-0 h-[120px] md:h-auto">
                 <h4 className="text-[10px] text-slate-400 font-extrabold border-b border-white/5 pb-1 uppercase tracking-wider mb-2">Nhật ký biến cố</h4>
-                <div className="space-y-1.5">
+                <div ref={logScrollRef} className="flex-1 overflow-y-auto pr-1 space-y-1.5 min-h-0">
                   {gameState.logs.length === 0 ? (
                     <div className="text-[10px] text-slate-600 text-center mt-6">Đang đợi game bắt đầu...</div>
                   ) : (
@@ -1052,7 +1335,6 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
             </div>
           </div>
         </section>
-
       </main>
 
       {/* POPUP KẾT THÚC GAME OVERLAY */}

@@ -472,7 +472,19 @@ export default function LoginScreen() {
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-[#D4AF37]/10 py-12 px-6 md:px-12 bg-[#10100d] relative z-20 text-center space-y-4">
+      <footer className="border-t border-[#D4AF37]/10 py-12 px-6 md:px-12 bg-[#10100d] relative z-20 text-center space-y-6">
+        <div className="max-w-4xl mx-auto border-b border-[#D4AF37]/10 pb-6 mb-2">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#FF9F0A] mb-3">Các Trò Chơi Trực Tuyến Đấu Trí</p>
+          <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs">
+            <a href="/ma-soi" className="text-[#F3E5AB]/70 hover:text-[#D4AF37] transition font-semibold">Chơi Ma Sói Online</a>
+            <a href="/caro" className="text-[#F3E5AB]/70 hover:text-[#D4AF37] transition font-semibold">Cờ Caro Online</a>
+            <a href="/gomoku" className="text-[#F3E5AB]/70 hover:text-[#D4AF37] transition font-semibold">Gomoku Online</a>
+            <a href="/battleship" className="text-[#F3E5AB]/70 hover:text-[#D4AF37] transition font-semibold">Battleship Online</a>
+            <a href="/tic-tac-toe" className="text-[#F3E5AB]/70 hover:text-[#D4AF37] transition font-semibold">Chơi Tic Tac Toe</a>
+            <a href="/bau-cua" className="text-[#F3E5AB]/70 hover:text-[#D4AF37] transition font-semibold">Lắc Bầu Cua Online</a>
+            <a href="/o-an-quan" className="text-[#F3E5AB]/70 hover:text-[#D4AF37] transition font-semibold">Ô Ăn Quan Online</a>
+          </div>
+        </div>
         <div className="flex items-center justify-center gap-2">
           <div className="w-6 h-6 rounded overflow-hidden bg-[#1C1C18] border border-[#D4AF37]/20 flex items-center justify-center">
             <img src="/logo.png" className="w-full h-full object-cover" alt="Vuiga" />

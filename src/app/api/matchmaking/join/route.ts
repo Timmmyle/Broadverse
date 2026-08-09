@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { initializeGame } from "@/lib/werewolf/engine";
 
 export async function POST(req: Request) {
   try {
@@ -14,11 +15,313 @@ export async function POST(req: Request) {
     const userId = user.id;
     const { gameType, wager, forceBot } = await req.json(); // gameType: "TIC_TAC_TOE", "CARO", "BATTLESHIP" hoặc "BAU_CUA", wager: 0, 10, 50, 100, 999999
 
-    if (!["TIC_TAC_TOE", "CARO", "BATTLESHIP", "BAU_CUA", "O_AN_QUAN"].includes(gameType)) {
+    if (!["TIC_TAC_TOE", "CARO", "BATTLESHIP", "BAU_CUA", "O_AN_QUAN", "WEREWOLF"].includes(gameType)) {
       return NextResponse.json({ error: "Loại game không hợp lệ" }, { status: 400 });
     }
 
     const numericWager = Number(wager) || 0;
+
+    // --- LOGIC GHÉP TRẬN CHO MA SÓI (WEREWOLF) ---
+    if (gameType === "WEREWOLF") {
+      // 1. Kiểm tra xem người chơi đã có phòng đấu Ma Sói nào đang hoạt động không
+      const activeRoom = await prisma.gameRoom.findFirst({
+        where: {
+          gameType: "WEREWOLF",
+          status: "PLAYING",
+          OR: [
+            { playerXId: userId },
+            { playerOId: userId },
+            { player3Id: userId },
+            { player4Id: userId }
+          ]
+        }
+      });
+
+      if (activeRoom) {
+        return NextResponse.json({ matched: true, room: activeRoom });
+      }
+
+      // 2. Lấy thông tin user hiện tại để kiểm tra eggs và level
+      const profile = await prisma.user.findUnique({
+        where: { id: userId },
+      });
+
+      if (!profile) {
+        return NextResponse.json({ error: "Không tìm thấy hồ sơ người chơi" }, { status: 404 });
+      }
+
+      if (profile.eggs < numericWager) {
+        return NextResponse.json({ error: "Bạn không đủ Trứng để tham gia mức cược này" }, { status: 400 });
+      }
+
+      const userElo = profile.eloWerewolf ?? 100;
+
+      // 3. Đánh giá khoảng thời gian chờ để mở rộng khoảng ELO
+      const existingQueue = await prisma.matchmakingQueue.findUnique({
+        where: { playerId: userId }
+      });
+      const elapsedSeconds = existingQueue ? (Date.now() - existingQueue.createdAt.getTime()) / 1000 : 0;
+      const eloRange = (elapsedSeconds >= 4 || forceBot) ? 500 : 300;
+
+      console.log(`[Werewolf Matchmaking] player=${profile.username} elo=${userElo} wager=${numericWager} forceBot=${forceBot} elapsedSeconds=${elapsedSeconds.toFixed(1)} eloRange=${eloRange}`);
+
+      // Chạy Transaction để tránh race condition
+      const result = await prisma.$transaction(async (tx) => {
+        // Lấy danh sách ID những người chơi bị chặn (BLOCKED)
+        const blockedRelations = await tx.friendship.findMany({
+          where: {
+            OR: [
+              { userId: userId },
+              { friendId: userId }
+            ],
+            status: "BLOCKED"
+          },
+          select: {
+            userId: true,
+            friendId: true
+          }
+        });
+        const blockedIds = blockedRelations.map(r => r.userId === userId ? r.friendId : r.userId);
+
+        if (forceBot) {
+          // forceBot = true: Gom tất cả người chơi thật đang có trong hàng chờ và bù Bot
+          const candidates = await tx.matchmakingQueue.findMany({
+            where: {
+              gameType: "WEREWOLF",
+              wager: numericWager,
+              playerId: { notIn: [userId, ...blockedIds] }
+            },
+            orderBy: { createdAt: "asc" },
+            take: 3
+          });
+
+          const matchedHumans: any[] = [];
+          for (const cand of candidates) {
+            const candProfile = await tx.user.findUnique({
+              where: { id: cand.playerId }
+            });
+            if (candProfile && candProfile.eggs >= numericWager) {
+              matchedHumans.push({
+                id: cand.playerId,
+                username: candProfile.username,
+                avatar: candProfile.avatarUrl || "avatar_chicken.png",
+                isBot: false,
+                elo: candProfile.eloWerewolf ?? 100
+              });
+            } else {
+              await tx.matchmakingQueue.delete({
+                where: { id: cand.id }
+              });
+            }
+          }
+
+          const matchedPlayerIds = [userId, ...matchedHumans.map(h => h.id)];
+
+          // Xóa tất cả người chơi khỏi queue
+          await tx.matchmakingQueue.deleteMany({
+            where: { playerId: { in: matchedPlayerIds } }
+          });
+
+          // Khóa tiền cược của các người chơi
+          if (numericWager > 0) {
+            for (const pid of matchedPlayerIds) {
+              await tx.user.update({
+                where: { id: pid },
+                data: { eggs: { decrement: numericWager } }
+              });
+            }
+          }
+          // Tạo Bot cho các slot còn thiếu
+          const totalBotsNeeded = 4 - matchedPlayerIds.length;
+          const botPlayers: any[] = [];
+          const excludeNames = ["BOT AI", profile.username, ...matchedHumans.map(h => h.username)];
+          const HUMAN_LIKE_BOT_NAMES = [
+            "lang_la_vo_dich", "gacon_lon_ton", "wolf_hunter_99", "sieu_nhan_ga", 
+            "chien_binh_rung", "gaumap_map", "thongoc_dethuong", "meomuop_chay", 
+            "ga_sieu_quay", "tra_sua_22", "khoai_tay_lac", "ga_quay_lu",
+            "anh_hung_ga", "ga_tay_nho", "thich_an_ga", "dau_truong_ga",
+            "ga_chien_than", "ga_bop_team", "cao_thu_ma_soi", "dan_choi_ga",
+            "ga_nha_que", "ga_huyen_thoai", "ga_an_dem", "ga_di_ngu"
+          ];
+
+          for (let i = 0; i < totalBotsNeeded; i++) {
+            const availableNames = HUMAN_LIKE_BOT_NAMES.filter(name => !excludeNames.includes(name));
+            const name = availableNames.length > 0 ? availableNames[Math.floor(Math.random() * availableNames.length)] : `player_${Math.random().toString(36).substring(2, 7)}`;
+            excludeNames.push(name);
+            const botId = `bot_${Math.random().toString(36).substring(2, 9)}`;
+            botPlayers.push({
+              id: botId,
+              username: name,
+              avatar: "avatar_chicken.png",
+              isBot: true,
+              alive: true,
+              ready: true,
+              marked: false
+            });
+          }
+
+          const allGamePlayers = [
+            {
+              id: userId,
+              username: profile.username,
+              avatar: profile.avatarUrl || "avatar_chicken.png",
+              isBot: false,
+              ready: true,
+              alive: true,
+              marked: false
+            },
+            ...matchedHumans.map(h => ({
+              id: h.id,
+              username: h.username,
+              avatar: h.avatar,
+              isBot: false,
+              ready: true,
+              alive: true,
+              marked: false
+            })),
+            ...botPlayers
+          ];
+          const initialBoard = JSON.stringify(initializeGame(allGamePlayers, { bet: numericWager, mode: "RANDOM" }));
+
+          const updateData: any = {
+            gameType: "WEREWOLF",
+            status: "PLAYING",
+            playerXId: userId,
+            wager: numericWager,
+            board: initialBoard
+          };
+          if (matchedHumans[0]) updateData.playerOId = matchedHumans[0].id;
+          if (matchedHumans[1]) updateData.player3Id = matchedHumans[1].id;
+          if (matchedHumans[2]) updateData.player4Id = matchedHumans[2].id;
+
+          const room = await tx.gameRoom.create({
+            data: updateData
+          });
+
+          console.log(`[Werewolf Matchmaking] Created game with bots. roomId=${room.id} humans=${matchedPlayerIds.length} bots=${totalBotsNeeded}`);
+
+          return { matched: true, room };
+        } else {
+          // forceBot = false: Tìm đủ 3 người chơi thật tương thích ELO
+          const candidates = await tx.matchmakingQueue.findMany({
+            where: {
+              gameType: "WEREWOLF",
+              wager: numericWager,
+              playerId: { notIn: [userId, ...blockedIds] }
+            },
+            orderBy: { createdAt: "asc" }
+          });
+
+          const compatibleHumans: any[] = [];
+          for (const cand of candidates) {
+            const candProfile = await tx.user.findUnique({
+              where: { id: cand.playerId }
+            });
+            if (candProfile && candProfile.eggs >= numericWager) {
+              const candElo = candProfile.eloWerewolf ?? 100;
+              if (Math.abs(candElo - userElo) <= eloRange) {
+                compatibleHumans.push({
+                  id: cand.playerId,
+                  username: candProfile.username,
+                  avatar: candProfile.avatarUrl || "avatar_chicken.png",
+                  isBot: false,
+                  queueId: cand.id
+                });
+              }
+            } else {
+              await tx.matchmakingQueue.delete({
+                where: { id: cand.id }
+              });
+            }
+            if (compatibleHumans.length === 3) break;
+          }
+
+          if (compatibleHumans.length === 3) {
+            // Đủ 4 người chơi thật! Tiến hành tạo phòng trực tuyến
+            const matchedPlayerIds = [userId, ...compatibleHumans.map(h => h.id)];
+
+            // Xóa tất cả khỏi queue
+            await tx.matchmakingQueue.deleteMany({
+              where: { playerId: { in: matchedPlayerIds } }
+            });
+
+            // Khóa tiền cược của các người chơi
+            if (numericWager > 0) {
+              for (const pid of matchedPlayerIds) {
+                await tx.user.update({
+                  where: { id: pid },
+                  data: { eggs: { decrement: numericWager } }
+                });
+              }
+            }
+
+            const allGamePlayers = [
+              {
+                id: userId,
+                username: profile.username,
+                avatar: profile.avatarUrl || "avatar_chicken.png",
+                isBot: false,
+                ready: true,
+                alive: true,
+                marked: false
+              },
+              ...compatibleHumans.map(h => ({
+                id: h.id,
+                username: h.username,
+                avatar: h.avatar,
+                isBot: false,
+                ready: true,
+                alive: true,
+                marked: false
+              }))
+            ];
+
+            const { initializeGame } = await import("@/lib/werewolf/engine");
+            const initialBoard = JSON.stringify(initializeGame(allGamePlayers, { bet: numericWager, mode: "RANDOM" }));
+
+            const updateData: any = {
+              gameType: "WEREWOLF",
+              status: "PLAYING",
+              playerXId: userId,
+              playerOId: compatibleHumans[0].id,
+              player3Id: compatibleHumans[1].id,
+              player4Id: compatibleHumans[2].id,
+              wager: numericWager,
+              board: initialBoard
+            };
+
+            const room = await tx.gameRoom.create({
+              data: updateData
+            });
+
+            console.log(`[Werewolf Matchmaking] Created 4-human game. roomId=${room.id}`);
+
+            return { matched: true, room };
+          } else {
+            // Không đủ người, tự đưa mình vào hàng chờ
+            await tx.matchmakingQueue.upsert({
+              where: { playerId: userId },
+              update: {
+                gameType: "WEREWOLF",
+                level: profile.level,
+                wager: numericWager,
+                createdAt: new Date(),
+              },
+              create: {
+                playerId: userId,
+                gameType: "WEREWOLF",
+                level: profile.level,
+                wager: numericWager,
+              },
+            });
+
+            return { matched: false };
+          }
+        }
+      });
+
+      return NextResponse.json(result);
+    }
 
     // --- LOGIC GHÉP TRẬN CHO BẦU CUA TÔM CÁ (Hỗ trợ 4 người chơi) ---
     if (gameType === "BAU_CUA") {

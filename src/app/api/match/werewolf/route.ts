@@ -110,23 +110,61 @@ async function processLazyTicks(room: any, boardObj: any) {
     // 3. If finished, handle reward updates in database
     if (state.status === "FINISHED" && state.winner) {
       const rewards = calculateRewards(state);
-      
-      // Apply ELO and Egg updates to real players in database using Prisma
-      await prisma.$transaction(
-        rewards.map(r => {
+      const humanCount = state.players.filter((p: any) => !p.isBot).length;
+      let multiplier = 1.0;
+      if (humanCount === 3) multiplier = 0.9;
+      else if (humanCount === 2) multiplier = 0.75;
+      else if (humanCount === 1) multiplier = 0.5;
+
+      const { calculateRankUpdate } = await import("@/lib/progression");
+      const roles = state.secret?.roles || {};
+
+      // Apply ELO and Egg updates to real players in database using Prisma Transaction
+      await prisma.$transaction(async (tx) => {
+        for (const r of rewards) {
           if (r.playerId.startsWith("bot_")) {
-            // Skip bots
-            return prisma.user.findUnique({ where: { id: room.playerXId } }); // dummy query
+            continue;
           }
-          return prisma.user.update({
-            where: { id: r.playerId },
-            data: {
-              eloWerewolf: { increment: r.eloChange },
-              eggs: { increment: r.eggsGained }
-            }
+
+          const pProfile = await tx.user.findUnique({
+            where: { id: r.playerId }
           });
-        })
-      );
+
+          if (pProfile) {
+            const oldElo = pProfile.eloWerewolf ?? 100;
+            const eloChange = Math.round(r.eloChange * multiplier);
+            const newElo = oldElo + eloChange;
+
+            const isWolf = roles[r.playerId] === "WEREWOLF";
+            const won = (isWolf && state.winner === "WEREWOLF") || (!isWolf && state.winner === "VILLAGE");
+            const outcome = won ? "WIN" : "LOSE";
+            const rpChange = Math.round((won ? 25 : -15) * multiplier);
+
+            const oldTier = pProfile.rankTierWerewolf ?? 1;
+            const oldDiv = pProfile.rankDivisionWerewolf ?? 4;
+            const oldPts = pProfile.rankPointsWerewolf ?? 0;
+
+            const updatedRank = calculateRankUpdate(oldTier, oldDiv, oldPts, outcome, rpChange);
+
+            console.log(`[Werewolf Rank] playerId=${r.playerId} username=${pProfile.username} eloBefore=${oldElo} eloAfter=${newElo} rpBefore=${oldPts} rpAfter=${updatedRank.rankPoints} tierBefore=${oldTier} tierAfter=${updatedRank.tier} divisionBefore=${oldDiv} divisionAfter=${updatedRank.division} multiplier=${multiplier}`);
+
+            await tx.user.update({
+              where: { id: r.playerId },
+              data: {
+                eloWerewolf: newElo,
+                eggs: { increment: r.eggsGained },
+                rankTierWerewolf: updatedRank.tier,
+                rankDivisionWerewolf: updatedRank.division,
+                rankPointsWerewolf: updatedRank.rankPoints,
+                // Cập nhật global rank để tương thích ngược
+                rankTier: updatedRank.tier,
+                rankDivision: updatedRank.division,
+                rankPoints: updatedRank.rankPoints
+              }
+            });
+          }
+        }
+      });
     }
   }
 
@@ -339,10 +377,9 @@ export async function POST(req: Request) {
       const serialized = serializeStateForPlayer(state, userId);
       return NextResponseServer.json({ room: { ...updatedRoom, board: JSON.stringify(serialized) } });
     }
-
     // 4. Action: CHAT (DAY_DISCUSSION)
     if (action === "CHAT") {
-      const { text } = data;
+      const { text, metadata } = data;
       if (state.phase !== "DAY_DISCUSSION") {
         return NextResponseServer.json({ error: "Không trong thời gian thảo luận" }, { status: 400 });
       }
@@ -352,7 +389,57 @@ export async function POST(req: Request) {
         return NextResponseServer.json({ error: "Bạn không thể gửi tin nhắn khi đã chết" }, { status: 403 });
       }
 
-      state = addChatMessage(state, userId, sender.username, text);
+      // Server-side Cooldown Check (3 seconds)
+      if (!state.secret.lastChatTimestamps) {
+        state.secret.lastChatTimestamps = {};
+      }
+      const lastTime = state.secret.lastChatTimestamps[userId] || 0;
+      const now = Date.now();
+      if (now - lastTime < 3000) {
+        return NextResponseServer.json({ error: "Thao tác quá nhanh, vui lòng đợi 3 giây" }, { status: 429 });
+      }
+      state.secret.lastChatTimestamps[userId] = now;
+
+      // Server-side Metadata Validation
+      if (metadata) {
+        const validCategories = ["SUSPECT", "TRUST", "ANALYZE", "ROLE", "VOTE", "LOCK", "DEFEND"];
+        if (!validCategories.includes(metadata.category)) {
+          return NextResponseServer.json({ error: "Quick Chat category không hợp lệ" }, { status: 400 });
+        }
+
+        if (metadata.targetId) {
+          const t1 = state.players.find((p: any) => p.id === metadata.targetId);
+          if (!t1) {
+            return NextResponseServer.json({ error: "Mục tiêu 1 không tồn tại" }, { status: 400 });
+          }
+        }
+
+        if (metadata.targetId2) {
+          const t2 = state.players.find((p: any) => p.id === metadata.targetId2);
+          if (!t2) {
+            return NextResponseServer.json({ error: "Mục tiêu 2 không tồn tại" }, { status: 400 });
+          }
+        }
+
+        if (metadata.action === "ROLE_CLAIM" && metadata.predictedRole) {
+          const validRoles = ["SEER", "BODYGUARD", "VILLAGER", "WEREWOLF"];
+          if (!validRoles.includes(metadata.predictedRole)) {
+            return NextResponseServer.json({ error: "Vai trò claim không hợp lệ" }, { status: 400 });
+          }
+          if (metadata.predictedRole === "WEREWOLF") {
+            return NextResponseServer.json({ error: "Không được phép tự nhận là Ma Sói" }, { status: 400 });
+          }
+        }
+
+        if (metadata.action === "SEER_REVEAL") {
+          const senderRole = state.secret.roles[userId];
+          if (senderRole !== "SEER") {
+            return NextResponseServer.json({ error: "Chỉ Tiên Tri mới được tiết lộ kết quả soi" }, { status: 403 });
+          }
+        }
+      }
+
+      state = addChatMessage(state, userId, sender.username, text, metadata);
 
       const updatedRoom = await prisma.gameRoom.update({
         where: { id: roomId },
@@ -362,7 +449,6 @@ export async function POST(req: Request) {
       const serialized = serializeStateForPlayer(state, userId);
       return NextResponseServer.json({ room: { ...updatedRoom, board: JSON.stringify(serialized) } });
     }
-
     // 5. Action: VOTE
     if (action === "VOTE") {
       const { targetId } = data; // player ID or "ABSTAIN"

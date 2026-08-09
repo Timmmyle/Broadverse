@@ -23,9 +23,10 @@ import { useLanguage } from "@/lib/i18n";
 
 interface DashboardProps {
   onSelectGame: (game: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF", mode: "BOT" | "FRIEND" | "RANDOM", details: any) => void;
+  initialGame?: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF";
 }
 
-export default function Dashboard({ onSelectGame }: DashboardProps) {
+export default function Dashboard({ onSelectGame, initialGame }: DashboardProps) {
   const { profile, signOutUser, refreshProfile, loginWithGoogle } = useAuth();
   const { showAlert, showConfirm } = useAlert();
   const { t, lang } = useLanguage();
@@ -110,7 +111,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
   const [cashError, setCashError] = useState("");
 
   // Game Options
-  const [selectedGame, setSelectedGame] = useState<"TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF">("CARO");
+  const [selectedGame, setSelectedGame] = useState<"TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF">(initialGame || "CARO");
   const [selectedMode, setSelectedMode] = useState<"BOT" | "FRIEND" | "RANDOM">("BOT");
   const [botDifficulty, setBotDifficulty] = useState<"RANDOM" | "EASY" | "HARD">("EASY");
   const [matchWager, setMatchWager] = useState<number>(0);
@@ -1956,9 +1957,6 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                             onClick={() => {
                               setSelectedGame("WEREWOLF");
                               setMatchWager(0);
-                              if (selectedMode === "RANDOM") {
-                                setSelectedMode("BOT");
-                              }
                             }}
                             className={`py-2 px-2 rounded-lg text-[12px] font-semibold transition border text-center relative overflow-hidden flex flex-col items-center justify-center ${selectedGame === "WEREWOLF" ? "border-purple-500 bg-purple-950/60 text-purple-300 shadow-[0_0_10px_rgba(168,85,247,0.3)]" : "border-purple-500/20 bg-[#1C1C18] text-[#F3E5AB]/80 hover:bg-[#1C1C18]/80 hover:text-white"}`}
                           >
@@ -1988,14 +1986,12 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                           >
                             <ChevronRight className="w-3 h-3 mr-2" /> {t("mode_friend")}
                           </button>
-                          {selectedGame !== "WEREWOLF" && (
-                            <button
-                              onClick={() => setSelectedMode("RANDOM")}
-                              className={`flex items-center justify-start py-2 px-3 rounded-lg text-[12px] font-semibold transition border ${selectedMode === "RANDOM" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
-                            >
-                              <ChevronRight className="w-3 h-3 mr-2" /> {t("mode_random")}
-                            </button>
-                          )}
+                          <button
+                            onClick={() => setSelectedMode("RANDOM")}
+                            className={`flex items-center justify-start py-2 px-3 rounded-lg text-[12px] font-semibold transition border ${selectedMode === "RANDOM" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
+                          >
+                            <ChevronRight className="w-3 h-3 mr-2" /> {selectedGame === "WEREWOLF" ? (lang === "vi" ? "Xếp hạng (Online)" : "Ranked (Online)") : t("mode_random")}
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -2076,6 +2072,7 @@ export default function Dashboard({ onSelectGame }: DashboardProps) {
                             else if (selectedGame === "BATTLESHIP") pts = profile?.rankPointsBattleship || 0;
                             else if (selectedGame === "BAU_CUA") pts = profile?.rankPointsBauCua || 0;
                             else if (selectedGame === "O_AN_QUAN") pts = (profile as any)?.rankPointsOAnQuan || 0;
+                            else if (selectedGame === "WEREWOLF") pts = (profile as any)?.rankPointsWerewolf || 0;
 
                             const gameTitles: Record<string, string> = {
                               CARO: "Gomoku (Caro 5)",

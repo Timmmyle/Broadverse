@@ -35,8 +35,8 @@ export function serializeStateForPlayer(
 
   // Map roles to players list based on permissions
   serialized.players = serialized.players.map((p: any) => {
-    // Clone player object
-    const playerCopy = { ...p, role: null };
+    // Clone player object without role
+    const { role: _, ...playerCopy } = p as any;
 
     if (state.status === "FINISHED") {
       // Reveal all roles when game is finished
@@ -48,14 +48,15 @@ export function serializeStateForPlayer(
       }
       
       // If requesting player is the Seer, they should see the roles of players they inspected
-      if (myRole === "SEER" && secret?.seerInspections?.[p.id]) {
-        playerCopy.role = secret.roles[p.id];
+      else if (myRole === "SEER" && secret?.seerInspections?.[p.id]) {
+        playerCopy.role = secret?.roles?.[p.id] || null;
       }
 
       // If requesting player is the Werewolf, they should see who the other Werewolves are (if any)
-      if (myRole === "WEREWOLF" && secret?.roles?.[p.id] === "WEREWOLF") {
+      else if (myRole === "WEREWOLF" && secret?.roles?.[p.id] === "WEREWOLF") {
         playerCopy.role = "WEREWOLF";
       }
+      // Otherwise, playerCopy.role is undefined (not set)
     }
 
     return playerCopy;

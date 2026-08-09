@@ -20,13 +20,77 @@ export interface WerewolfPlayer {
   marked: boolean;
   role?: PlayerRole | null;
 }
-
-export interface BotMemory {
-  suspicion: Record<string, number>; // targetPlayerId -> score (0..100)
-  trust: Record<string, number>;      // targetPlayerId -> score (0..100)
-  claims: Record<string, string>;     // targetPlayerId -> PlayerRole (tự nhận)
+export interface QuickChatMetadata {
+  category: "SUSPECT" | "TRUST" | "ANALYZE" | "ROLE" | "VOTE" | "LOCK" | "DEFEND";
+  action: string;
+  targetId?: string;
+  targetId2?: string;
+  predictedRole?: "SEER" | "BODYGUARD" | "VILLAGER" | "WEREWOLF";
 }
 
+export interface RoleClaim {
+  round: number;
+  role: string;
+}
+
+export interface Evidence {
+  id: string;
+  round: number;
+  actorId: string;
+  type:
+    | "SUSPECT"
+    | "STRONGLY_SUSPECT"
+    | "ACCUSE"
+    | "TRUST"
+    | "DEFEND"
+    | "VOTE"
+    | "CHANGE_VOTE"
+    | "ROLE_CLAIM"
+    | "ROLE_REJECT"
+    | "LOCK_PREDICTION"
+    | "KILL_PREDICTION"
+    | "SEER_REVEAL"
+    | "LOCK_REVEALED"
+    | "KILL_REVEALED"
+    | "VOTE_REVEALED";
+  targetId?: string;
+  targetId2?: string;
+  predictedRole?: string;
+  weight: number;
+  result?: {
+    correct: boolean;
+    actualRole?: string;
+  };
+}
+
+export interface PlayerBelief {
+  suspicion: number;
+  trust: number;
+  suspicionLevel:
+    | "TRUSTED"
+    | "WATCHING"
+    | "CONSIDERING"
+    | "SUSPECTED"
+    | "HIGHLY_SUSPECTED";
+  roleBelief: {
+    werewolf: number;
+    seer: number;
+    protector: number;
+    villager: number;
+  };
+  confirmedRole?: string;
+  evidence: Evidence[];
+  claimHistory: RoleClaim[];
+}
+
+export interface BotMemory {
+  suspicion: Record<string, number>;
+  trust: Record<string, number>;
+  claims: Record<string, string>;
+  silenceCount?: Record<string, number>;
+  roleContradictions?: Record<string, boolean>;
+  playerBeliefs?: Record<string, PlayerBelief>;
+}
 export interface SecretState {
   roles: Record<string, PlayerRole>;
   markedTarget: string | null;     // ID of the target marked by Werewolf (hidden during night, public in morning)
@@ -34,6 +98,7 @@ export interface SecretState {
   lastGuardTarget: string | null;  // ID of target guarded by bodyguard last night
   seerInspections?: Record<string, boolean>; // mapping of inspected targetId -> true
   botMemories?: Record<string, BotMemory>;   // mapping of botId -> BotMemory
+  lastChatTimestamps?: Record<string, number>; // player ID -> timestamp of last chat message
 }
 
 export interface ChatMessage {
@@ -42,11 +107,13 @@ export interface ChatMessage {
   senderName: string;
   text: string;
   timestamp: number;
+  type?: "QUICK_CHAT" | "TEXT";
+  metadata?: QuickChatMetadata;
 }
 
 export interface GameSettings {
   bet: number;
-  mode: "BOT" | "FRIEND";
+  mode: "BOT" | "FRIEND" | "RANDOM";
 }
 
 export interface WerewolfState {

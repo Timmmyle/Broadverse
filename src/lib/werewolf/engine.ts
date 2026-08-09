@@ -1,4 +1,4 @@
-import { WerewolfState, WerewolfPlayer, PlayerRole, SecretState, ChatMessage } from "./types";
+import { WerewolfState, WerewolfPlayer, PlayerRole, SecretState, ChatMessage, QuickChatMetadata, Evidence } from "./types";
 import { PHASE_DURATIONS, ROLES_LIST } from "./constants";
 import { processNightActions, processLynchVotes } from "./phase";
 import { 
@@ -7,15 +7,22 @@ import {
   getBotChatMessage,
   updateBotMemoryAfterNight,
   updateBotMemoryAfterChat,
-  updateBotMemoryAfterVote
+  updateBotMemoryAfterVote,
+  updateBotMemoryForSilence
 } from "./bot";
+import { 
+  createAndProcessEvidence, 
+  resolveLockPredictions, 
+  initializeBotBeliefs, 
+  analyzeEvidence 
+} from "./evidence";
 
 /**
  * Initializes a new Werewolf game session with exactly 4 players.
  */
 export function initializeGame(
   playersInput: { id: string; username: string; avatar: string; isBot: boolean }[],
-  settings: { bet: number; mode: "BOT" | "FRIEND" }
+  settings: { bet: number; mode: "BOT" | "FRIEND" | "RANDOM" }
 ): WerewolfState {
   if (playersInput.length !== 4) {
     throw new Error("Game Ma Sói yêu cầu đúng 4 người chơi");
@@ -44,18 +51,24 @@ export function initializeGame(
     if (p.isBot) {
       const suspicion: Record<string, number> = {};
       const trust: Record<string, number> = {};
+      const silenceCount: Record<string, number> = {};
+      const roleContradictions: Record<string, boolean> = {};
       
       players.forEach(other => {
         if (other.id !== p.id) {
           suspicion[other.id] = 30; // khởi điểm trung lập
           trust[other.id] = 30;
+          silenceCount[other.id] = 0;
+          roleContradictions[other.id] = false;
         }
       });
 
       botMemories[p.id] = {
         suspicion,
         trust,
-        claims: {}
+        claims: {},
+        silenceCount,
+        roleContradictions
       };
     }
   });
@@ -154,6 +167,45 @@ export function moveToNextPhase(state: WerewolfState): WerewolfState {
     // Kết thúc đêm -> xử lý toàn bộ hành động cắn/soi/cứu
     nextState = processNightActions(nextState);
     nextState = updateBotMemoryAfterNight(nextState);
+    
+    // Xử lý các dự đoán khóa mục tiêu
+    nextState = resolveLockPredictions(nextState);
+
+    // Phát bằng chứng LOCK_REVEALED cho tất cả Bot ở Đêm 1
+    if (nextState.round === 1 && nextState.secret.markedTarget) {
+      const lockedTargetId = nextState.secret.markedTarget;
+      nextState.players.forEach(bot => {
+        if (!bot.isBot || !bot.alive) return;
+        const memory = nextState.secret.botMemories?.[bot.id];
+        if (memory) {
+          initializeBotBeliefs(memory, nextState.players);
+          const evidence: Evidence = {
+            id: `ev_system_lock_${Date.now()}`,
+            round: 1,
+            actorId: "SYSTEM",
+            type: "LOCK_REVEALED",
+            targetId: lockedTargetId,
+            weight: 4
+          };
+          const belief = memory.playerBeliefs?.[lockedTargetId];
+          if (belief) {
+            belief.evidence.push(evidence);
+          }
+          analyzeEvidence(
+            bot.id,
+            nextState.secret.roles[bot.id],
+            "SYSTEM",
+            evidence,
+            memory,
+            nextState.players,
+            nextState.secret.roles,
+            nextState.secret.seerInspections || {},
+            nextState.secret.markedTarget
+          );
+        }
+      });
+    }
+
     nextState.phase = "NIGHT_RESULT";
     nextState.phaseEndsAt = Date.now() + PHASE_DURATIONS.NIGHT_RESULT;
     nextState.logs.push(`--- BÌNH MINH LÊN (Vòng ${nextState.round}) ---`);
@@ -172,6 +224,7 @@ export function moveToNextPhase(state: WerewolfState): WerewolfState {
     }
   } 
   else if (currentPhase === "DAY_DISCUSSION") {
+    nextState = updateBotMemoryForSilence(nextState);
     nextState.phase = "DAY_VOTE";
     nextState.phaseEndsAt = Date.now() + PHASE_DURATIONS.DAY_VOTE;
     nextState.logs.push(`Bắt đầu thời gian bỏ phiếu treo cổ người khả nghi.`);
@@ -208,7 +261,7 @@ export function moveToNextPhase(state: WerewolfState): WerewolfState {
  * Automates actions for all alive bots in the current phase.
  */
 export function tickBots(state: WerewolfState): WerewolfState {
-  const nextState = JSON.parse(JSON.stringify(state)) as WerewolfState;
+  let nextState = JSON.parse(JSON.stringify(state)) as WerewolfState;
   const secret = nextState.secret;
 
   nextState.players.forEach(p => {
@@ -242,27 +295,14 @@ export function tickBots(state: WerewolfState): WerewolfState {
       }
     } 
     else if (nextState.phase === "DAY_DISCUSSION") {
-      // Small probability (e.g. 8%) of sending a chat message on each tick check
       if (Math.random() < 0.08) {
-        const text = getBotChatMessage(p.id, nextState, role);
-        if (text) {
-          const chatMsg: ChatMessage = {
-            id: `msg_bot_${p.id}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-            senderId: p.id,
-            senderName: p.username,
-            text,
-            timestamp: Date.now(),
-          };
-          nextState.chat.push(chatMsg);
-          // Keep chat array length limited to avoid storage bloat
-          if (nextState.chat.length > 80) {
-            nextState.chat.shift();
-          }
+        const chatRes = getBotChatMessage(p.id, nextState, role);
+        if (chatRes) {
+          nextState = addChatMessage(nextState, p.id, p.username, chatRes.text, chatRes.metadata);
         }
       }
     }
   });
-
   return nextState;
 }
 
@@ -273,15 +313,19 @@ export function addChatMessage(
   state: WerewolfState,
   senderId: string,
   senderName: string,
-  text: string
+  text: string,
+  metadata?: QuickChatMetadata
 ): WerewolfState {
-  const nextState = JSON.parse(JSON.stringify(state)) as WerewolfState;
+  let nextState = JSON.parse(JSON.stringify(state)) as WerewolfState;
+  
   const chatMsg: ChatMessage = {
-    id: `msg_${senderId}_${Date.now()}`,
+    id: `msg_${senderId}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
     senderId,
     senderName,
     text,
     timestamp: Date.now(),
+    type: metadata ? "QUICK_CHAT" : "TEXT",
+    metadata,
   };
 
   nextState.chat.push(chatMsg);
@@ -291,9 +335,15 @@ export function addChatMessage(
     nextState.chat.shift();
   }
 
-  // Cập nhật bộ nhớ suy luận của các Bot AI dựa trên tin nhắn chat
-  const updatedState = updateBotMemoryAfterChat(nextState, chatMsg);
+  // 1. If metadata is provided, create Evidence immediately
+  if (metadata) {
+    nextState = createAndProcessEvidence(nextState, senderId, metadata);
+  }
+
+  // 2. Call legacy chat processor
+  let updatedState = updateBotMemoryAfterChat(nextState, chatMsg);
 
   updatedState.version += 1;
   return updatedState;
 }
+

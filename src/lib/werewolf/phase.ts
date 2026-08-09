@@ -40,7 +40,7 @@ export function processNightActions(state: WerewolfState): WerewolfState {
       if (markedPlayer) {
         markedPlayer.marked = true;
       }
-      nextState.logs.push(`Đêm ${nextState.round}: Ma Sói đã đánh dấu một người chơi.`);
+      nextState.logs.push(`Đêm ${nextState.round}: ${markedPlayer ? markedPlayer.username : 'Một người chơi'} đã bị Ma Sói khóa.`);
     } else if (wolfAction === "EXECUTE") {
       const targetToKillId = secret.markedTarget;
       if (targetToKillId) {
@@ -59,7 +59,7 @@ export function processNightActions(state: WerewolfState): WerewolfState {
           if (deadPlayer) {
             deadPlayer.alive = false;
             deadPlayer.marked = false;
-            nextState.logs.push(`Đêm ${nextState.round}: Một người chơi đã bị sát hại.`);
+            nextState.logs.push(`Đêm ${nextState.round}: ${deadPlayer.username} đã bị Ma Sói giết.`);
           }
           secret.markedTarget = null;
         }
@@ -79,7 +79,7 @@ export function processNightActions(state: WerewolfState): WerewolfState {
       if (newMarkedPlayer) {
         newMarkedPlayer.marked = true;
       }
-      nextState.logs.push(`Đêm ${nextState.round}: Ma Sói đã thay đổi mục tiêu đánh dấu.`);
+      nextState.logs.push(`Đêm ${nextState.round}: ${newMarkedPlayer ? newMarkedPlayer.username : 'Một người chơi'} đã bị Ma Sói khóa.`);
     }
   } else {
     nextState.logs.push(`Đêm ${nextState.round}: Đêm trôi qua êm đềm, không có động thái nào đáng chú ý.`);
@@ -146,9 +146,8 @@ export function processLynchVotes(state: WerewolfState): WerewolfState {
       lynchedPlayer.alive = false;
       lynchedPlayer.marked = false;
       
-      const role = nextState.secret.roles[lynchedPlayer.id];
       nextState.logs.push(
-        `Ngày ${nextState.round}: Biểu quyết kết thúc. ${lynchedPlayer.username} đã bị treo cổ (Vai trò là: ${role === "WEREWOLF" ? "Ma Sói 🐺" : role === "SEER" ? "Tiên Tri 🔮" : role === "BODYGUARD" ? "Bảo Vệ 🛡" : "Dân Làng 👤"}).`
+        `Ngày ${nextState.round}: Biểu quyết kết thúc. ${lynchedPlayer.username} đã bị treo cổ.`
       );
 
       // If the lynched player was the marked target, remove the mark

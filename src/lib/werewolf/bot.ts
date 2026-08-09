@@ -1,4 +1,5 @@
-import { WerewolfPlayer, PlayerRole, WerewolfState, ChatMessage } from "./types";
+import { WerewolfPlayer, PlayerRole, WerewolfState, ChatMessage, QuickChatMetadata, Evidence } from "./types";
+import { initializeBotBeliefs, analyzeEvidence } from "./evidence";
 
 // Vietnamese AI message templates
 export const BOT_CHAT_TEMPLATES = {
@@ -84,141 +85,213 @@ export function getBotChatMessage(
   botId: string,
   state: WerewolfState,
   botRole: PlayerRole
-): string {
+): { text: string; metadata?: QuickChatMetadata } | null {
   const botPlayer = state.players.find(p => p.id === botId);
-  if (!botPlayer || !botPlayer.alive) return "";
+  if (!botPlayer || !botPlayer.alive) return null;
 
   const alivePlayers = state.players.filter(p => p.alive && p.id !== botId);
-  if (alivePlayers.length === 0) return "";
+  if (alivePlayers.length === 0) return null;
 
   const randomPlayer = alivePlayers[Math.floor(Math.random() * alivePlayers.length)];
   const randomPlayerName = randomPlayer ? randomPlayer.username : "ai đó";
 
   // Chỉ chat trong phase DAY_DISCUSSION
   if (state.phase !== "DAY_DISCUSSION") {
-    return "";
+    return null;
   }
 
   const secret = state.secret;
+  const memory = secret.botMemories?.[botId];
 
-  // 1. Logic cho TIÊN TRI (SEER)
+  // A. KIỂM TRA PHẢN HỒI KHI BỊ TỐ CÁO (Self-Defense & Rebuttals)
+  const recentChats = state.chat.slice(-4);
+  const normalizedMyName = normalizeVietnamese(botPlayer.username);
+  
+  let accuserMsg = recentChats.find(msg => {
+    if (msg.senderId === botId) return false;
+    const normText = normalizeVietnamese(msg.text);
+    return normText.includes(normalizedMyName) && (normText.includes("la soi") || normText.includes("nghi") || normText.includes("vote") || normText.includes("treo"));
+  });
+
+  if (accuserMsg) {
+    const accuser = state.players.find(p => p.id === accuserMsg.senderId);
+    const accuserName = accuser ? accuser.username : "Người kia";
+    const shouldClaim = Math.random() < 0.8;
+
+    if (botRole === "WEREWOLF") {
+      if (shouldClaim && Math.random() < 0.5) {
+        const innocent = alivePlayers.find(p => secret.roles[p.id] !== "WEREWOLF");
+        const targetToFrame = innocent ? innocent.username : accuserName;
+        const targetId = innocent ? innocent.id : accuserMsg.senderId;
+        return {
+          text: `Không, chính tôi mới là Tiên Tri thực sự! Tôi đã soi ${targetToFrame} và họ là Ma Sói 🐺! Mọi người đừng tin ${accuserName}, vote treo ${targetToFrame} đi!`,
+          metadata: { category: "ROLE", action: "ROLE_CLAIM", predictedRole: "SEER" } as QuickChatMetadata
+        };
+      }
+      return {
+        text: `Tôi là Dân thường tốt 100%! ${accuserName} đang vô cớ vu khống tôi để lôi kéo vote lung tung, mọi người đừng tin hắn!`,
+        metadata: { category: "DEFEND", action: "DEFEND" } as QuickChatMetadata
+      };
+    }
+    else if (botRole === "SEER") {
+      return {
+        text: `Tôi chính là Tiên Tri thực sự đây! Mọi người đừng nghe ${accuserName} lôi kéo. Tôi khuyên mọi người hãy tin tôi!`,
+        metadata: { category: "ROLE", action: "ROLE_CLAIM", predictedRole: "SEER" } as QuickChatMetadata
+      };
+    }
+    else if (botRole === "BODYGUARD") {
+      return {
+        text: `Tôi là Bảo Vệ! Tôi khuyên mọi người đừng vote treo tôi hôm nay, Dân làng sẽ mất sự che chở đêm nay đấy!`,
+        metadata: { category: "ROLE", action: "ROLE_CLAIM", predictedRole: "BODYGUARD" } as QuickChatMetadata
+      };
+    }
+    else {
+      return {
+        text: `Tôi chỉ là Dân thường tốt đang cố gắng tìm Sói thôi. ${accuserName} cố tình đổ tội cho tôi rất khả nghi, có khi chính hắn mới là Sói!`,
+        metadata: { category: "DEFEND", action: "DEFEND", targetId: accuserMsg.senderId } as QuickChatMetadata
+      };
+    }
+  }
+
+  // B. TIÊN TRI CHỦ ĐỘNG TỐ CÁO (Aggressive Seer Reveal)
   if (botRole === "SEER") {
-    // Tìm các người chơi đã được soi và còn sống
-    const inspectedIds = Object.keys(secret.seerInspections || {}).filter(
-      id => id !== botId && state.players.find(p => p.id === id)?.alive
+    const wolfId = Object.keys(secret.roles).find(
+      id => secret.roles[id] === "WEREWOLF" && secret.seerInspections?.[id] && state.players.find(p => p.id === id)?.alive
     );
 
-    if (inspectedIds.length > 0) {
-      // Chọn ngẫu nhiên một người đã soi
-      const targetId = inspectedIds[Math.floor(Math.random() * inspectedIds.length)];
-      const targetPlayer = state.players.find(p => p.id === targetId);
-      const isWolf = secret.roles[targetId] === "WEREWOLF";
-
-      if (targetPlayer) {
-        if (isWolf) {
-          // Phát hiện Sói -> 75% công bố vai trò để lynch Sói, 25% bóng gió
-          if (Math.random() < 0.75) {
-            return `Tôi chính là Tiên Tri! Đêm qua tôi soi ${targetPlayer.username}, người này chính là Ma Sói 🐺! Mọi người vote treo cổ ${targetPlayer.username} gấp!`;
-          } else {
-            return `Tôi có trực giác cực kỳ mạnh mẽ rằng ${targetPlayer.username} là Sói, biểu cảm của người này mờ ám lắm. Tin tôi đi!`;
-          }
+    if (wolfId) {
+      const wolfPlayer = state.players.find(p => p.id === wolfId);
+      if (wolfPlayer) {
+        if (Math.random() < 0.8) {
+          return {
+            text: `Tôi chính là Tiên Tri thật đây! Tôi đã soi ${wolfPlayer.username} và phát hiện hắn chính là Ma Sói 🐺! Mọi người cùng vote treo ${wolfPlayer.username} hôm nay!`,
+            metadata: { category: "ROLE", action: "SEER_REVEAL", targetId: wolfPlayer.id } as QuickChatMetadata
+          };
         } else {
-          // Soi ra Dân làng tốt -> Xác nhận bảo vệ họ
-          if (Math.random() < 0.5) {
-            return `Đêm qua tôi soi ${targetPlayer.username} rồi, người này là Dân làng tốt phe mình nha, tin tưởng được!`;
-          } else {
-            return `Tôi thấy ${targetPlayer.username} lập luận rất trong sạch, tôi tin người này phe Dân làng.`;
-          }
+          return {
+            text: `Tôi tin chắc 100% ${wolfPlayer.username} là Ma Sói, tôi đã kiểm tra kỹ rồi. Mọi người vote theo tôi!`,
+            metadata: { category: "SUSPECT", action: "ACCUSE", targetId: wolfPlayer.id } as QuickChatMetadata
+          };
         }
       }
     }
-    // Nếu chưa soi được ai hoặc 30% nói câu chung
-    const templates = [
-      "Tôi là Tiên Tri nè, có ai muốn tôi soi thử đêm nay không?",
-      "Vòng thảo luận căng quá, tôi đang phân vân chưa biết soi ai tiếp theo.",
-      `Tôi cảm thấy hơi nghi ngờ ${randomPlayerName}, có nên soi người này không nhỉ?`
-    ];
-    return templates[Math.floor(Math.random() * templates.length)];
+
+    const innocentId = Object.keys(secret.roles).find(
+      id => secret.roles[id] !== "WEREWOLF" && secret.seerInspections?.[id] && state.players.find(p => p.id === id)?.alive && id !== botId
+    );
+    if (innocentId && Math.random() < 0.4) {
+      const innocentPlayer = state.players.find(p => p.id === innocentId);
+      if (innocentPlayer) {
+        return {
+          text: `Đêm qua tôi làm Tiên Tri và soi ${innocentPlayer.username} rồi, người này hoàn toàn trong sạch phe Dân nhé!`,
+          metadata: { category: "TRUST", action: "TRUST", targetId: innocentPlayer.id } as QuickChatMetadata
+        };
+      }
+    }
   }
 
-  // 2. Logic cho BẢO VỆ (BODYGUARD)
+  // C. MA SÓI GIẢ DANH & TUNG HỎA MÙ (Werewolf Deception)
+  if (botRole === "WEREWOLF") {
+    const rand = Math.random();
+    if (rand < 0.2) {
+      const innocent = alivePlayers.filter(p => secret.roles[p.id] !== "WEREWOLF");
+      if (innocent.length > 0) {
+        const fakeTarget = innocent[Math.floor(Math.random() * innocent.length)];
+        return {
+          text: `Tôi chính là Tiên Tri! Tôi soi ${fakeTarget.username} đêm qua là Ma Sói 🐺. Biểu quyết treo cổ hắn hôm nay thôi mọi người!`,
+          metadata: { category: "ROLE", action: "ROLE_CLAIM", predictedRole: "SEER" } as QuickChatMetadata
+        };
+      }
+    } else if (rand < 0.4) {
+      const fakeTarget = alivePlayers[Math.floor(Math.random() * alivePlayers.length)];
+      return {
+        text: `Tôi là Bảo Vệ đây, tối qua tôi đã cứu ${fakeTarget.username} thành công nên đêm qua không có ai chết cả!`,
+        metadata: { category: "ROLE", action: "ROLE_CLAIM", predictedRole: "BODYGUARD" } as QuickChatMetadata
+      };
+    }
+  }
+
+  // D. BẢO VỆ CHIA SẺ THÔNG TIN (Guard Info Sharing)
   if (botRole === "BODYGUARD") {
     const lastGuardedId = secret.lastGuardTarget;
     const guardedPlayer = lastGuardedId ? state.players.find(p => p.id === lastGuardedId) : null;
-
-    if (guardedPlayer && guardedPlayer.alive && Math.random() < 0.6) {
-      const templates = [
-        `Tối qua tôi là Bảo vệ, tôi đã chọn cứu ${guardedPlayer.username} nha!`,
-        `Yên tâm thảo luận đi, tối qua tôi bảo vệ ${guardedPlayer.username} nên người này tuyệt đối an toàn.`,
-        `Tôi vừa bảo vệ ${guardedPlayer.username} đêm trước đấy, đêm nay phải đổi mục tiêu cứu.`
-      ];
-      return templates[Math.floor(Math.random() * templates.length)];
+    if (guardedPlayer && guardedPlayer.alive && Math.random() < 0.5) {
+      return {
+        text: `Tối qua tôi làm Bảo Vệ đã che chắn cho ${guardedPlayer.username} nha, người này tạm thời rất an toàn!`,
+        metadata: { category: "TRUST", action: "TRUST", targetId: guardedPlayer.id } as QuickChatMetadata
+      };
     }
+  }
+
+  // E. CÁC CÂU CHAT THẢO LUẬN CHUNG THEO ROLE / NGỮ CẢNH
+  const seerClaimants = Object.keys(memory?.claims || {}).filter(id => memory?.claims[id] === "SEER" && state.players.find(p => p.id === id)?.alive);
+  if (seerClaimants.length > 1 && Math.random() < 0.6) {
+    const names = seerClaimants.map(id => state.players.find(p => p.id === id)?.username).join(" và ");
+    return {
+      text: `Hiện tại cả ${names} đều nhận là Tiên Tri. Chắc chắn có một kẻ giả mạo là Sói!`,
+      metadata: { category: "ANALYZE", action: "ROLE_REJECT", targetId: seerClaimants[0], predictedRole: "SEER" } as QuickChatMetadata
+    };
+  }
+
+  if (botRole === "SEER") {
     const templates = [
-      "Tôi là Bảo Vệ, tôi vẫn đang âm thầm cứu người bị đánh dấu.",
-      "Mọi người cứ suy luận đi, tôi sẽ lo phần che chắn ban đêm.",
-      `Bảo vệ khuyên mọi người nên tập trung nghi vấn vào ${randomPlayerName} xem.`
+      { text: "Tôi là Tiên Tri, đêm nay tôi nên soi ai đây mọi người?", metadata: { category: "ROLE", action: "ROLE_CLAIM", predictedRole: "SEER" } as QuickChatMetadata },
+      { text: `Tôi thấy ${randomPlayerName} nói chuyện khá lạ, đêm nay tôi sẽ soi thử người này.`, metadata: { category: "SUSPECT", action: "SUSPECT", targetId: randomPlayer.id } as QuickChatMetadata },
+      { text: "Mọi người tranh thủ suy luận đi, Tiên Tri sẽ giúp kiểm chứng vào ban đêm.", metadata: { category: "ROLE", action: "ROLE_CLAIM", predictedRole: "SEER" } as QuickChatMetadata }
     ];
     return templates[Math.floor(Math.random() * templates.length)];
   }
 
-  // 3. Logic cho MA SÓI (WEREWOLF) - Giả danh nói dối
-  if (botRole === "WEREWOLF") {
-    const rand = Math.random();
-    
-    if (rand < 0.4) {
-      // Giả Tiên Tri để tung hỏa mù hoặc đổ tội
-      const fakeTarget = alivePlayers[Math.floor(Math.random() * alivePlayers.length)];
-      if (Math.random() < 0.5) {
-        // Đổ tội cho người khác là Sói (Lynch họ)
-        return `Tôi chính là Tiên Tri! Đêm qua tôi soi ${fakeTarget.username} ra Ma Sói 🐺 rồi! Mọi người cùng vote treo cổ ${fakeTarget.username} thôi!`;
-      } else {
-        // Bảo vệ đồng đội hoặc người chơi khác để lấy lòng tin
-        return `Đêm qua tôi làm Tiên Tri và soi ${fakeTarget.username} rồi, người này hoàn toàn trong sạch nha.`;
-      }
-    } 
-    else if (rand < 0.7) {
-      // Giả Bảo Vệ
-      const fakeTarget = alivePlayers[Math.floor(Math.random() * alivePlayers.length)];
-      return `Tôi là Bảo Vệ đây, đêm qua tôi đã cứu ${fakeTarget.username} thành công nên không có ai chết đấy!`;
-    } 
-    else {
-      // Đổ tội hoặc tự vệ khi bị nghi ngờ
-      if (state.votes[botId] || Math.random() < 0.4) {
-        const templates = [
-          "Tôi là Dân làng tốt oan uổng quá, đừng vote tôi bừa bãi!",
-          "Sao mọi người lại nghi ngờ tôi? Tôi thề tôi là phe dân làng!",
-          "Đừng vote tôi phí phiếu, hãy tập trung vào người đáng nghi hơn."
-        ];
-        return templates[Math.floor(Math.random() * templates.length)];
-      }
-      return `Tôi thấy ${randomPlayerName} nói chuyện cứ lảng tránh thế nào ấy, tôi nghi ngờ người này là Sói nhất.`;
-    }
+  if (botRole === "BODYGUARD") {
+    const templates = [
+      { text: "Tôi là Bảo Vệ, tôi vẫn đang cố gắng cứu những mục tiêu quan trọng.", metadata: { category: "ROLE", action: "ROLE_CLAIM", predictedRole: "BODYGUARD" } as QuickChatMetadata },
+      { text: `Tôi nghi ngờ ${randomPlayerName} là Sói, nhưng tôi sẽ tự lo che chắn cho bản thân và Dân làng.`, metadata: { category: "SUSPECT", action: "SUSPECT", targetId: randomPlayer.id } as QuickChatMetadata },
+      { text: "Mọi người cứ tập trung lynch Sói, phần phòng thủ cứ để tôi lo.", metadata: { category: "ROLE", action: "ROLE_CLAIM", predictedRole: "BODYGUARD" } as QuickChatMetadata }
+    ];
+    return templates[Math.floor(Math.random() * templates.length)];
   }
 
-  // 4. Logic cho DÂN LÀNG (VILLAGER) - Thảo luận, đòi thông tin
+  if (botRole === "WEREWOLF") {
+    const innocent = alivePlayers.filter(p => secret.roles[p.id] !== "WEREWOLF");
+    if (innocent.length > 0) {
+      let suspiciousTarget = innocent[0];
+      let maxSusp = -1;
+      innocent.forEach(p => {
+        const s = memory?.suspicion[p.id] ?? 0;
+        if (s > maxSusp) {
+          maxSusp = s;
+          suspiciousTarget = p;
+        }
+      });
+      return {
+        text: `Tôi thấy lập luận của ${suspiciousTarget.username} nãy giờ không nhất quán lắm, có khi là Sói lảng tránh.`,
+        metadata: { category: "SUSPECT", action: "SUSPECT", targetId: suspiciousTarget.id } as QuickChatMetadata
+      };
+    }
+    return {
+      text: `Tôi nghi ngờ ${randomPlayerName} là Sói, người này im lặng bất thường quá.`,
+      metadata: { category: "SUSPECT", action: "SUSPECT", targetId: randomPlayer.id } as QuickChatMetadata
+    };
+  }
+
   const askForClaims = Math.random() < 0.4;
   if (askForClaims) {
     const templates = [
-      "Có ai là Tiên Tri hay Bảo Vệ đã soi/cứu được gì chưa? Lên tiếng đi để phe Dân có hướng đi!",
-      "Bảo vệ tối qua cứu ai vậy? Có cứu trúng người bị mark không?",
-      "Ai có chức năng lộ vai đi để dễ thảo luận, thời gian không còn nhiều đâu."
+      "Có ai là Tiên Tri hay Bảo Vệ thực sự không? Hãy lộ vai đi để phe Dân biết đường mà vote!",
+      "Hôm nay Tiên Tri có thông tin soi ai là Sói chưa? Cung cấp cho mọi người đi!",
+      "Phe Dân đang thiếu thông tin quá, ai có chức năng lên tiếng đi."
     ];
-    return templates[Math.floor(Math.random() * templates.length)];
-  }
-
-  const accuse = Math.random() < 0.5;
-  if (accuse) {
-    return `Theo tôi thấy thì ${randomPlayerName} có biểu hiện đáng nghi nhất, nãy giờ nói chuyện mâu thuẫn quá.`;
+    return { text: templates[Math.floor(Math.random() * templates.length)] };
   }
 
   const templates = [
-    "Tôi chỉ là Dân thường thôi, không có thông tin gì cả.",
-    "Tôi đang cân nhắc kỹ phiếu vote, phe dân phải đoàn kết lại.",
-    "Nếu ai đó tự xưng là Tiên Tri, hãy cho biết đêm qua soi ai đi!"
+    "Tôi chỉ là Dân thường thôi, mong Tiên Tri soi ra Sói sớm.",
+    "Trận này căng quá, phe Dân làng phải hết sức cẩn thận kẻo treo cổ nhầm người.",
+    "Tôi đang theo dõi kỹ các claim vai trò để tìm điểm mâu thuẫn."
   ];
-  return templates[Math.floor(Math.random() * templates.length)];
+  return { text: templates[Math.floor(Math.random() * templates.length)] };
 }
+
 
 /**
  * Computes the target for a bot during the Night action phase.
@@ -244,22 +317,28 @@ export function getBotNightAction(
 
     if (!currentMarkedPlayer || !currentMarkedPlayer.alive) {
       // Sói chọn mục tiêu đánh dấu đêm đầu hoặc khi hết mark
-      let targetId = aliveOthers[0].id;
-      const claimedSeer = aliveOthers.find(p => memory?.claims[p.id] === "SEER");
-      
-      if (claimedSeer) {
-        // Ưu tiên cắn người nhận vai Tiên Tri
-        targetId = claimedSeer.id;
+      let targetId: string;
+      if (state.round === 1) {
+        // Đêm 1: Random đồng đều trong danh sách aliveOthers để phân tán mục tiêu khóa (33.3% mỗi người)
+        const randomTarget = aliveOthers[Math.floor(Math.random() * aliveOthers.length)];
+        targetId = randomTarget.id;
       } else {
-        // Ưu tiên cắn người tin cậy cao nhất của phe dân
-        let maxTrust = -1;
-        aliveOthers.forEach(p => {
-          const t = memory?.trust[p.id] ?? 0;
-          if (t > maxTrust) {
-            maxTrust = t;
-            targetId = p.id;
-          }
-        });
+        // Đêm 2+: Chọn mục tiêu dựa trên roleBelief và legacy trust
+        const claimedSeer = aliveOthers.find(p => memory?.claims[p.id] === "SEER");
+        if (claimedSeer) {
+          targetId = claimedSeer.id;
+        } else {
+          let maxTrust = -1;
+          targetId = aliveOthers[Math.floor(Math.random() * aliveOthers.length)].id;
+          aliveOthers.forEach(p => {
+            const belief = memory?.playerBeliefs?.[p.id];
+            const t = belief ? belief.trust : (memory?.trust[p.id] ?? 0);
+            if (t > maxTrust) {
+              maxTrust = t;
+              targetId = p.id;
+            }
+          });
+        }
       }
       return { actionType: "MARK", targetId };
     } else {
@@ -272,8 +351,22 @@ export function getBotNightAction(
       } else {
         const otherAlive = aliveOthers.filter(p => p.id !== markedId);
         if (otherAlive.length > 0) {
-          const target = otherAlive[Math.floor(Math.random() * otherAlive.length)];
-          return { actionType: "CHANGE_TARGET", targetId: target.id };
+          let bestTargetId = otherAlive[0].id;
+          let maxTrust = -1;
+          otherAlive.forEach(p => {
+            const belief = memory?.playerBeliefs?.[p.id];
+            const t = belief ? belief.trust : (memory?.trust[p.id] ?? 0);
+            if (t > maxTrust) {
+              maxTrust = t;
+              bestTargetId = p.id;
+            }
+          });
+          // Thêm random factor 30% để đổi mục tiêu ngẫu nhiên
+          if (Math.random() < 0.3) {
+            const randomTarget = otherAlive[Math.floor(Math.random() * otherAlive.length)];
+            bestTargetId = randomTarget.id;
+          }
+          return { actionType: "CHANGE_TARGET", targetId: bestTargetId };
         }
         return { actionType: "EXECUTE", targetId: currentMarkedPlayer.id };
       }
@@ -290,7 +383,8 @@ export function getBotNightAction(
     let targetId = uninspected[0].id;
     let maxSuspicion = -1;
     uninspected.forEach(p => {
-      const s = memory?.suspicion[p.id] ?? 0;
+      const belief = memory?.playerBeliefs?.[p.id];
+      const s = belief ? belief.suspicion : (memory?.suspicion[p.id] ?? 0);
       if (s > maxSuspicion) {
         maxSuspicion = s;
         targetId = p.id;
@@ -306,25 +400,54 @@ export function getBotNightAction(
     const protectable = state.players.filter(p => p.alive && p.id !== lastGuarded);
     const pool = protectable.length > 0 ? protectable : state.players.filter(p => p.alive);
     
-    // Ưu tiên cứu người đang bị đánh dấu Mark công khai (80% cơ hội để tránh vòng lặp vô tận cứu mạng)
-    const markedId = state.secret.markedTarget;
-    const markedPlayer = markedId ? pool.find(p => p.id === markedId) : null;
-    if (markedPlayer && Math.random() < 0.8) {
-      return { actionType: "PROTECT", targetId: markedPlayer.id };
-    }
+    let bestTargetId = pool[0].id;
+    let maxScore = -9999;
 
-    // Bảo vệ người tin cậy cao nhất
-    let targetId = pool[0].id;
-    let maxTrust = -1;
     pool.forEach(p => {
-      const t = memory?.trust[p.id] ?? 0;
-      if (t > maxTrust) {
-        maxTrust = t;
-        targetId = p.id;
+      let score = 10;
+      const belief = memory?.playerBeliefs?.[p.id];
+      
+      // 1. Chỉ số Tin tưởng/Nghi ngờ
+      const t = belief ? belief.trust : (memory?.trust[p.id] ?? 30);
+      const s = belief ? belief.suspicion : (memory?.suspicion[p.id] ?? 30);
+      score += t * 0.5 - s * 0.3;
+
+      // 2. Niềm tin vai trò
+      if (belief) {
+        const seerProb = belief.roleBelief.seer;
+        const wolfProb = belief.roleBelief.werewolf;
+        score += seerProb * 0.6; // Ưu tiên cứu Tiên Tri
+        score -= wolfProb * 1.0; // Tránh bảo vệ Sói
+      }
+
+      // 3. Tự nhận vai trò
+      if (memory?.claims[p.id] === "SEER") {
+        score += 40;
+      }
+
+      // 4. Thông tin Khóa mục tiêu (markedTarget)
+      const markedId = state.secret.markedTarget;
+      if (markedId === p.id) {
+        score += 25;
+      }
+
+      // 5. Trạng thái xác thực
+      if (belief?.confirmedRole === "SEER" || belief?.confirmedRole === "VILLAGER" || belief?.confirmedRole === "BODYGUARD") {
+        score += 30;
+      } else if (belief?.confirmedRole === "WEREWOLF") {
+        score -= 100;
+      }
+
+      // 6. Yếu tố ngẫu nhiên
+      score += Math.random() * 15;
+
+      if (score > maxScore) {
+        maxScore = score;
+        bestTargetId = p.id;
       }
     });
 
-    return { actionType: "PROTECT", targetId };
+    return { actionType: "PROTECT", targetId: bestTargetId };
   }
 
   return { actionType: null, targetId: null };
@@ -346,8 +469,15 @@ export function getBotVoteAction(
 
   const memory = state.secret.botMemories?.[botId];
 
-  // 1. Nếu là Sói: vote cho dân làng có điểm nghi ngờ/tin cậy cao nhất, tránh vote đồng bọn
+  // 1. Nếu là Sói: vote cho dân làng có điểm nghi ngờ/tin cậy cao nhất, tránh vote đồng bọn (trừ phi hiến tế đồng đội bị nghi ngờ quá cao >= 80)
   if (botRole === "WEREWOLF") {
+    const wolfTeammates = aliveOthers.filter(p => state.secret.roles[p.id] === "WEREWOLF");
+    const highlySuspectedTeammate = wolfTeammates.find(p => (memory?.suspicion[p.id] ?? 0) >= 80);
+
+    if (highlySuspectedTeammate && Math.random() < 0.7) {
+      return highlySuspectedTeammate.id;
+    }
+
     const innocentPlayers = aliveOthers.filter(p => state.secret.roles[p.id] !== "WEREWOLF");
     if (innocentPlayers.length > 0) {
       let targetId = innocentPlayers[0].id;
@@ -374,11 +504,9 @@ export function getBotVoteAction(
 
   // 3. Dân thường/Bảo vệ: Vote người có điểm nghi ngờ cao nhất
   let targetId = "ABSTAIN";
-  // Càng về các vòng sau, mức độ nghi ngờ tối thiểu để vote càng giảm (bots trở nên paranoid hơn để tránh treo phiếu vô tận)
   let maxSuspicion = Math.max(15, 45 - state.round * 3);
 
   aliveOthers.forEach(p => {
-    // Tăng nhẹ điểm nghi ngờ thực tế theo số vòng đấu để kích thích lynch
     const s = (memory?.suspicion[p.id] ?? 0) + state.round * 2;
     if (s > maxSuspicion) {
       maxSuspicion = s;
@@ -408,37 +536,77 @@ export function updateBotMemoryAfterNight(state: WerewolfState): WerewolfState {
   const secret = nextState.secret;
   if (!secret.botMemories) return nextState;
 
+  const lastLog = nextState.logs[nextState.logs.length - 1] || "";
+  const someoneDied = lastLog.includes("bị Ma Sói giết") || lastLog.includes("bị sát hại") || lastLog.includes("died") || lastLog.includes("killed");
+  const saveOccurred = lastLog.includes("cứu mạng") || lastLog.includes("saved") || lastLog.includes("protected");
+
   nextState.players.forEach(bot => {
     if (!bot.isBot || !bot.alive) return;
     const memory = secret.botMemories?.[bot.id];
     if (!memory) return;
 
-    const lastLog = nextState.logs[nextState.logs.length - 1] || "";
-    const someoneDied = lastLog.includes("bị sát hại") || lastLog.includes("died") || lastLog.includes("killed");
-    const saveOccurred = lastLog.includes("cứu mạng") || lastLog.includes("saved") || lastLog.includes("protected");
+    initializeBotBeliefs(memory, nextState.players);
 
+    // 1. Cập nhật các giá trị legacy nghi ngờ/tin tưởng
     nextState.players.forEach(p => {
       if (p.id === bot.id) return;
       if (!memory.suspicion[p.id]) memory.suspicion[p.id] = 30;
       if (!memory.trust[p.id]) memory.trust[p.id] = 30;
 
-      // Nếu có người chết, tăng nhẹ nghi ngờ những người còn sống sót
       if (someoneDied && p.alive) {
         memory.suspicion[p.id] = Math.min(100, memory.suspicion[p.id] + 12);
       }
 
-      // Nếu Bảo vệ cứu thành công, tăng mạnh tin tưởng cho người tự xưng Bảo vệ
       if (saveOccurred) {
         if (memory.claims[p.id] === "BODYGUARD" && p.alive) {
           memory.trust[p.id] = Math.min(100, memory.trust[p.id] + 35);
           memory.suspicion[p.id] = Math.max(0, memory.suspicion[p.id] - 30);
         }
       }
+      
+      const belief = memory.playerBeliefs?.[p.id];
+      if (belief) {
+        belief.suspicion = memory.suspicion[p.id];
+        belief.trust = memory.trust[p.id];
+      }
+    });
+
+    // 2. Tạo và xử lý bằng chứng KILL_REVEALED nếu có người hi sinh
+    nextState.players.forEach(p => {
+      if (p.id === bot.id) return;
+      const wasAlive = state.players.find(oldP => oldP.id === p.id)?.alive;
+      if (wasAlive && !p.alive) {
+        const evidence: Evidence = {
+          id: `ev_sys_kill_${p.id}_${Date.now()}`,
+          round: nextState.round,
+          actorId: "SYSTEM",
+          type: "KILL_REVEALED",
+          targetId: p.id,
+          weight: 10
+        };
+        const belief = memory.playerBeliefs?.[p.id];
+        if (belief) {
+          belief.evidence.push(evidence);
+          if (belief.evidence.length > 20) belief.evidence.shift();
+        }
+        analyzeEvidence(
+          bot.id,
+          secret.roles[bot.id],
+          "SYSTEM",
+          evidence,
+          memory,
+          nextState.players,
+          secret.roles,
+          secret.seerInspections || {},
+          secret.markedTarget
+        );
+      }
     });
   });
 
   return nextState;
 }
+
 
 /**
  * Cập nhật bộ nhớ suy luận sau mỗi lượt chat để bắt từ khóa.
@@ -461,21 +629,30 @@ export function updateBotMemoryAfterChat(state: WerewolfState, message: ChatMess
 
     if (!memory.suspicion[senderId]) memory.suspicion[senderId] = 30;
     if (!memory.trust[senderId]) memory.trust[senderId] = 30;
+    if (!memory.roleContradictions) memory.roleContradictions = {};
 
     // A. Phát hiện người tự nhận Tiên Tri
-    if (text.includes("toi la tien tri") || text.includes("minh la tien tri") || text.includes("nhan tien tri")) {
+    const isSeerClaim = text.includes("toi la tien tri") || text.includes("minh la tien tri") || text.includes("nhan tien tri") ||
+                        text.includes("toi la seer") || text.includes("minh la seer") || text.includes("nhan seer") ||
+                        text.includes("role tien tri") || text.includes("chuc nang tien tri") || text.includes("chuc nang seer");
+
+    if (isSeerClaim) {
       memory.claims[senderId] = "SEER";
       if (botRole === "SEER") {
-        // Tội phản bác: người này giả mạo
+        // Tội phản bác: người này giả mạo Tiên Tri thật (chính là Bot)
         memory.suspicion[senderId] = 100;
         memory.trust[senderId] = 0;
+        memory.roleContradictions[senderId] = true;
       } else {
         const otherClaimer = Object.keys(memory.claims).find(id => id !== senderId && memory.claims[id] === "SEER");
         if (otherClaimer) {
-          // Tranh chấp vai trò
-          memory.suspicion[senderId] = Math.min(100, memory.suspicion[senderId] + 45);
-          memory.suspicion[otherClaimer] = Math.min(100, memory.suspicion[otherClaimer] + 45);
+          // Tranh chấp vai trò: 2 người nhận Tiên Tri -> Nghi ngờ cả 2
+          memory.suspicion[senderId] = 90;
+          memory.suspicion[otherClaimer] = 90;
+          memory.roleContradictions[senderId] = true;
+          memory.roleContradictions[otherClaimer] = true;
         } else {
+          // Chưa ai nhận -> Tạm thời tin tưởng
           memory.trust[senderId] = Math.min(100, memory.trust[senderId] + 25);
           memory.suspicion[senderId] = Math.max(0, memory.suspicion[senderId] - 20);
         }
@@ -483,16 +660,25 @@ export function updateBotMemoryAfterChat(state: WerewolfState, message: ChatMess
     }
 
     // B. Phát hiện người tự nhận Bảo Vệ
-    if (text.includes("toi la bao ve") || text.includes("minh la bao ve") || text.includes("nhan bao ve")) {
+    const isGuardClaim = text.includes("toi la bao ve") || text.includes("minh la bao ve") || text.includes("nhan bao ve") ||
+                         text.includes("toi la bodyguard") || text.includes("minh la bodyguard") || text.includes("nhan bodyguard") ||
+                         text.includes("role bao ve") || text.includes("chuc nang bao ve") || text.includes("chuc nang bodyguard");
+
+    if (isGuardClaim) {
       memory.claims[senderId] = "BODYGUARD";
       if (botRole === "BODYGUARD") {
+        // Tội phản bác: người này giả mạo Bảo Vệ thật (chính là Bot)
         memory.suspicion[senderId] = 100;
         memory.trust[senderId] = 0;
+        memory.roleContradictions[senderId] = true;
       } else {
         const otherClaimer = Object.keys(memory.claims).find(id => id !== senderId && memory.claims[id] === "BODYGUARD");
         if (otherClaimer) {
-          memory.suspicion[senderId] = Math.min(100, memory.suspicion[senderId] + 45);
-          memory.suspicion[otherClaimer] = Math.min(100, memory.suspicion[otherClaimer] + 45);
+          // Tranh chấp vai trò -> Nghi ngờ cả 2
+          memory.suspicion[senderId] = 90;
+          memory.suspicion[otherClaimer] = 90;
+          memory.roleContradictions[senderId] = true;
+          memory.roleContradictions[otherClaimer] = true;
         } else {
           memory.trust[senderId] = Math.min(100, memory.trust[senderId] + 25);
           memory.suspicion[senderId] = Math.max(0, memory.suspicion[senderId] - 20);
@@ -542,20 +728,26 @@ export function updateBotMemoryAfterVote(state: WerewolfState): WerewolfState {
   const secret = nextState.secret;
   if (!secret.botMemories) return nextState;
 
-  const lastLog = nextState.logs[nextState.logs.length - 1] || "";
-  const lynchedName = lastLog.includes("đã bị treo cổ") ? lastLog.split(" ")[2] : null; 
-  if (!lynchedName) return nextState;
+  // Find who died (lynched) this day round by comparing alive state deltas
+  let lynchedPlayerId: string | undefined = undefined;
+  nextState.players.forEach(p => {
+    const wasAlive = state.players.find(oldP => oldP.id === p.id)?.alive;
+    if (wasAlive && !p.alive) {
+      lynchedPlayerId = p.id;
+    }
+  });
 
-  const lynchedPlayer = nextState.players.find(p => p.username === lynchedName);
-  if (!lynchedPlayer) return nextState;
-
-  const isLynchWolf = secret.roles[lynchedPlayer.id] === "WEREWOLF";
+  if (!lynchedPlayerId) return nextState;
+  const isLynchWolf = secret.roles[lynchedPlayerId] === "WEREWOLF";
 
   nextState.players.forEach(bot => {
     if (!bot.isBot || !bot.alive) return;
     const memory = secret.botMemories?.[bot.id];
     if (!memory) return;
 
+    initializeBotBeliefs(memory, nextState.players);
+
+    // 1. Cập nhật các giá trị legacy nghi ngờ/tin tưởng
     nextState.players.forEach(voter => {
       if (voter.id === bot.id) return;
       if (!memory.suspicion[voter.id]) memory.suspicion[voter.id] = 30;
@@ -563,16 +755,99 @@ export function updateBotMemoryAfterVote(state: WerewolfState): WerewolfState {
 
       const castedVoteTargetId = nextState.votes[voter.id];
 
-      if (castedVoteTargetId === lynchedPlayer.id) {
+      if (castedVoteTargetId === lynchedPlayerId) {
         if (isLynchWolf) {
           // Vote đúng Sói -> Tăng tin cậy
-          memory.trust[voter.id] = Math.min(100, memory.trust[voter.id] + 35);
-          memory.suspicion[voter.id] = Math.max(0, memory.suspicion[voter.id] - 30);
+          memory.trust[voter.id] = Math.min(100, memory.trust[voter.id] + 20);
+          memory.suspicion[voter.id] = Math.max(0, memory.suspicion[voter.id] - 20);
         } else {
-          // Vote nhầm dân -> Tăng nghi ngờ
-          memory.suspicion[voter.id] = Math.min(100, memory.suspicion[voter.id] + 20);
-          memory.trust[voter.id] = Math.max(0, memory.trust[voter.id] - 15);
+          // Vote nhầm dân -> Tăng nghi ngờ nhẹ
+          memory.suspicion[voter.id] = Math.min(100, memory.suspicion[voter.id] + 8);
+          memory.trust[voter.id] = Math.max(0, memory.trust[voter.id] - 8);
         }
+      }
+      
+      const belief = memory.playerBeliefs?.[voter.id];
+      if (belief) {
+        belief.suspicion = memory.suspicion[voter.id];
+        belief.trust = memory.trust[voter.id];
+      }
+    });
+
+    // 2. Tạo và xử lý bằng chứng VOTE_REVEALED
+    const evidence: Evidence = {
+      id: `ev_sys_lynch_${lynchedPlayerId}_${Date.now()}`,
+      round: nextState.round,
+      actorId: "SYSTEM",
+      type: "VOTE_REVEALED",
+      targetId: lynchedPlayerId,
+      weight: 10
+    };
+    const belief = memory.playerBeliefs?.[lynchedPlayerId!];
+    if (belief) {
+      belief.evidence.push(evidence);
+      if (belief.evidence.length > 20) belief.evidence.shift();
+    }
+    analyzeEvidence(
+      bot.id,
+      secret.roles[bot.id],
+      "SYSTEM",
+      evidence,
+      memory,
+      nextState.players,
+      secret.roles,
+      secret.seerInspections || {},
+      secret.markedTarget
+    );
+  });
+
+  return nextState;
+}
+
+
+/**
+ * Theo dõi im lặng và tăng nghi ngờ của các Bot đối với những người chơi không chat.
+ */
+export function updateBotMemoryForSilence(state: WerewolfState): WerewolfState {
+  const nextState = JSON.parse(JSON.stringify(state)) as WerewolfState;
+  const secret = nextState.secret;
+  if (!secret.botMemories) return nextState;
+
+  // Thời gian thảo luận kéo dài khoảng 45s (PHASE_DURATIONS.DAY_DISCUSSION = 45000), lấy mốc 48s đổ lại
+  const discussionStartTime = Date.now() - 48000;
+
+  nextState.players.forEach(bot => {
+    if (!bot.isBot || !bot.alive) return;
+    const memory = secret.botMemories?.[bot.id];
+    if (!memory) return;
+
+    initializeBotBeliefs(memory, nextState.players);
+
+    if (!memory.silenceCount) memory.silenceCount = {};
+    const silCounts = memory.silenceCount;
+
+    nextState.players.forEach(p => {
+      if (p.id === bot.id || !p.alive) return;
+
+      // Kiểm tra xem người này có gửi tin nhắn nào trong round thảo luận vừa rồi không
+      const sentMessage = nextState.chat.some(msg => msg.senderId === p.id && msg.timestamp >= discussionStartTime);
+
+      if (!sentMessage) {
+        const currentSilence = silCounts[p.id] ?? 0;
+        const newSilence = currentSilence + 1;
+        silCounts[p.id] = newSilence;
+
+        // Tăng nghi ngờ nhẹ (+4 mỗi vòng im lặng)
+        if (!memory.suspicion[p.id]) memory.suspicion[p.id] = 30;
+        memory.suspicion[p.id] = Math.min(100, memory.suspicion[p.id] + 4);
+      } else {
+        silCounts[p.id] = 0;
+      }
+
+      const belief = memory.playerBeliefs?.[p.id];
+      if (belief) {
+        belief.suspicion = memory.suspicion[p.id];
+        belief.trust = memory.trust[p.id];
       }
     });
   });

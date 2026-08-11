@@ -83,9 +83,13 @@ export function calculateRewards(state: WerewolfState): RewardResult[] {
 
     if (!p.isBot) {
       eloChange = won ? ELO_REWARDS.WIN : ELO_REWARDS.LOSE;
-      eggsGained = won ? GOLD_EGGS_REWARDS.WIN : GOLD_EGGS_REWARDS.LOSE;
-      if (p.id === mvpId) {
-        eggsGained += GOLD_EGGS_REWARDS.MVP_BONUS;
+      if (state.settings?.bet > 0) {
+        eggsGained = won ? GOLD_EGGS_REWARDS.WIN : GOLD_EGGS_REWARDS.LOSE;
+        if (p.id === mvpId) {
+          eggsGained += GOLD_EGGS_REWARDS.MVP_BONUS;
+        }
+      } else {
+        eggsGained = 0;
       }
     }
 

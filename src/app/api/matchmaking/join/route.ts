@@ -117,9 +117,37 @@ export async function POST(req: Request) {
 
           const matchedPlayerIds = [userId, ...matchedHumans.map(h => h.id)];
 
-          // Xóa tất cả người chơi khỏi queue
+          // 1. Kiểm tra xem có người chơi nào đã ở trong phòng đấu khác đang hoạt động không
+          const activeRoom = await tx.gameRoom.findFirst({
+            where: {
+              gameType: "WEREWOLF",
+              status: "PLAYING",
+              OR: [
+                { playerXId: { in: matchedPlayerIds } },
+                { playerOId: { in: matchedPlayerIds } },
+                { player3Id: { in: matchedPlayerIds } },
+                { player4Id: { in: matchedPlayerIds } }
+              ]
+            }
+          });
+
+          if (activeRoom) {
+            throw new Error("RETRY_MATCHMAKING");
+          }
+
+          // 2. Xóa các candidates khỏi queue và kiểm tra xem có bị giành mất không
+          if (matchedHumans.length > 0) {
+            const deletedQueue = await tx.matchmakingQueue.deleteMany({
+              where: { playerId: { in: matchedHumans.map(h => h.id) } }
+            });
+            if (deletedQueue.count !== matchedHumans.length) {
+              throw new Error("RETRY_MATCHMAKING");
+            }
+          }
+
+          // Xóa bản thân khỏi queue
           await tx.matchmakingQueue.deleteMany({
-            where: { playerId: { in: matchedPlayerIds } }
+            where: { playerId: userId }
           });
 
           // Khóa tiền cược của các người chơi
@@ -240,9 +268,35 @@ export async function POST(req: Request) {
             // Đủ 4 người chơi thật! Tiến hành tạo phòng trực tuyến
             const matchedPlayerIds = [userId, ...compatibleHumans.map(h => h.id)];
 
-            // Xóa tất cả khỏi queue
+            // 1. Kiểm tra xem có người chơi nào đã ở trong phòng đấu khác đang hoạt động không
+            const activeRoom = await tx.gameRoom.findFirst({
+              where: {
+                gameType: "WEREWOLF",
+                status: "PLAYING",
+                OR: [
+                  { playerXId: { in: matchedPlayerIds } },
+                  { playerOId: { in: matchedPlayerIds } },
+                  { player3Id: { in: matchedPlayerIds } },
+                  { player4Id: { in: matchedPlayerIds } }
+                ]
+              }
+            });
+
+            if (activeRoom) {
+              throw new Error("RETRY_MATCHMAKING");
+            }
+
+            // 2. Xóa các candidates khỏi queue và kiểm tra xem có bị giành mất không
+            const deletedQueue = await tx.matchmakingQueue.deleteMany({
+              where: { playerId: { in: compatibleHumans.map(h => h.id) } }
+            });
+            if (deletedQueue.count !== 3) {
+              throw new Error("RETRY_MATCHMAKING");
+            }
+
+            // Xóa bản thân khỏi queue
             await tx.matchmakingQueue.deleteMany({
-              where: { playerId: { in: matchedPlayerIds } }
+              where: { playerId: userId }
             });
 
             // Khóa tiền cược của các người chơi
@@ -701,7 +755,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json(result);
   } catch (error: any) {
-    if (error.message === "RETRY_MATCHMAKING") {
+    if (error.message === "RETRY_MATCHMAKING" || error.code === "P2025") {
       // Gợi ý gọi ghép trận lại (client tự động gọi lại)
       return NextResponse.json({ matched: false, retry: true });
     }

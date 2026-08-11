@@ -34,6 +34,7 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
   const [chatInput, setChatInput] = useState("");
   const [copiedLink, setCopiedLink] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [activeMobileTab, setActiveMobileTab] = useState<"chat" | "logs">("chat");
 
 
   // Phase countdown timer
@@ -827,12 +828,12 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
               <div className="col-span-5">
                 {/* Cần Target 1 */}
                 {["SUSPECT", "ACCUSE", "TRUST", "VOUCH", "ROLE_REJECT", "LOCK_PREDICTION", "SEER_REVEAL", "VOTE_CALL"].includes(qcAction) && !qcTarget1 && (
-                  <div className="grid grid-cols-3 gap-1.5 w-full">
+                  <div className="flex flex-col gap-1.5 w-full">
                     {otherPlayers.map(p => (
                       <button 
                         key={p.id} 
                         onClick={() => setQcTarget1(p.id)} 
-                        className="py-2 px-1 rounded-xl bg-purple-950 text-[11px] font-bold text-slate-300 border border-purple-500/20 hover:bg-purple-900 transition font-mono min-h-[36px] flex items-center justify-center truncate"
+                        className="py-2 px-4 rounded-xl bg-purple-950 text-[11px] font-bold text-slate-300 border border-purple-500/20 hover:bg-purple-900 transition font-mono min-h-[36px] flex items-center justify-center w-full"
                       >
                         {p.username}
                       </button>
@@ -1137,10 +1138,10 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
                     )}
 
                     {/* 2. NIGHT ACTION CONTROLS */}
-                    {(gameState.phase === "NIGHT_WOLF" || gameState.phase === "NIGHT_SEER" || gameState.phase === "NIGHT_GUARD") && isAlive && !isMe && p.alive && (
+                    {(gameState.phase === "NIGHT_WOLF" || gameState.phase === "NIGHT_SEER" || gameState.phase === "NIGHT_GUARD") && isAlive && p.alive && (
                       <>
                         {/* WOLF ACTIONS */}
-                        {gameState.phase === "NIGHT_WOLF" && myRole === "WEREWOLF" && (
+                        {gameState.phase === "NIGHT_WOLF" && myRole === "WEREWOLF" && !isMe && (
                           <div className="flex flex-col gap-1.5">
                             {!currentMarkedId ? (
                               <button 
@@ -1173,7 +1174,7 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
                         )}
 
                         {/* SEER ACTIONS */}
-                        {gameState.phase === "NIGHT_SEER" && myRole === "SEER" && !gameState.secret?.seerInspections?.[p.id] && (
+                        {gameState.phase === "NIGHT_SEER" && myRole === "SEER" && !isMe && !gameState.secret?.seerInspections?.[p.id] && (
                           <button 
                             onClick={() => handleNightActionClick("INSPECT", p.id)}
                             className="w-full py-1.5 rounded-xl bg-indigo-950 border border-indigo-500 text-indigo-300 text-[10px] font-black uppercase hover:bg-indigo-900 transition flex items-center justify-center gap-1"
@@ -1267,19 +1268,35 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
           <div className="pixel-box-nested flex-1 flex flex-col bg-black/40 rounded-3xl border border-white/10 overflow-hidden min-h-[300px]">
             {/* Tab header */}
             <div className="grid grid-cols-2 border-b border-white/10 text-xs font-bold text-center bg-black/20">
-              <span className="py-3 text-purple-400 border-r border-white/10 bg-purple-950/5 flex items-center justify-center gap-1.5">
+              <button 
+                onClick={() => setActiveMobileTab("chat")}
+                className={`py-3 flex items-center justify-center gap-1.5 transition md:cursor-default md:pointer-events-none md:border-r md:border-white/10 md:bg-purple-950/5 md:text-purple-400 md:border-b-0 ${
+                  activeMobileTab === "chat" 
+                    ? "text-purple-400 bg-purple-950/20 border-b-2 border-purple-500" 
+                    : "text-slate-400 hover:text-slate-200 border-b-2 border-transparent bg-transparent"
+                }`}
+              >
                 <MessageSquare className="w-3.5 h-3.5" /> Hội Thoại Chat
-              </span>
-              <span className="py-3 text-slate-300 flex items-center justify-center gap-1.5">
+              </button>
+              <button 
+                onClick={() => setActiveMobileTab("logs")}
+                className={`py-3 flex items-center justify-center gap-1.5 transition md:cursor-default md:pointer-events-none md:bg-transparent md:text-slate-300 md:border-b-0 ${
+                  activeMobileTab === "logs" 
+                    ? "text-purple-400 bg-purple-950/20 border-b-2 border-purple-500" 
+                    : "text-slate-400 hover:text-slate-200 border-b-2 border-transparent bg-transparent"
+                }`}
+              >
                 <Clock className="w-3.5 h-3.5" /> Nhật Ký Game
-              </span>
+              </button>
             </div>
 
             {/* Tab contents (Render cả 2 cạnh nhau hoặc cuộn) */}
             <div className="flex-1 p-3 flex flex-col md:grid md:grid-rows-2 gap-3 min-h-0">
               
               {/* KHU VỰC CHAT */}
-              <div className="flex-1 flex flex-col bg-black/30 border border-white/5 rounded-2xl p-2.5 overflow-hidden min-h-0 relative">
+              <div className={`flex-1 bg-black/30 border border-white/5 rounded-2xl p-2.5 overflow-hidden min-h-0 relative ${
+                activeMobileTab === "chat" ? "flex flex-col" : "hidden md:flex md:flex-col"
+              }`}>
                 <div 
                   ref={chatScrollRef}
                   onScroll={handleChatScroll}
@@ -1317,7 +1334,9 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
                 {renderQuickChatPanel()}
               </div>
               {/* KHU VỰC NHẬT KÝ GAME LOG */}
-              <div className="flex-1 bg-black/20 border border-white/5 rounded-2xl p-2.5 flex flex-col overflow-hidden min-h-0 h-[120px] md:h-auto">
+              <div className={`flex-1 bg-black/20 border border-white/5 rounded-2xl p-2.5 overflow-hidden min-h-0 h-[120px] md:h-auto ${
+                activeMobileTab === "logs" ? "flex flex-col" : "hidden md:flex md:flex-col"
+              }`}>
                 <h4 className="text-[10px] text-slate-400 font-extrabold border-b border-white/5 pb-1 uppercase tracking-wider mb-2">Nhật ký biến cố</h4>
                 <div ref={logScrollRef} className="flex-1 overflow-y-auto pr-1 space-y-1.5 min-h-0">
                   {gameState.logs.length === 0 ? (

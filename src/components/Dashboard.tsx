@@ -2929,11 +2929,11 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
           {/* TAB: SOCIAL (Bạn Bè, Thành Tựu & Chuồng Gà) */}
           {activeTab === "SOCIAL" && (
             <div className="space-y-6">
-              <div className="flex border-b border-[#D4AF37]/15 pb-3 justify-between items-center">
+              <div className="flex flex-col md:flex-row border-b border-[#D4AF37]/15 pb-3 justify-between items-start md:items-center gap-3 md:gap-0">
                 <h2 className="text-md font-bold uppercase text-white">
                   {lang === "vi" ? "Nông Trại & Social" : "Farm & Social"}
                 </h2>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button 
                     onClick={() => setSocialSubTab("FRIENDS")}
                     className={`px-3 py-1.5 rounded-lg text-[12px] uppercase font-bold border transition cursor-pointer ${

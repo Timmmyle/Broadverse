@@ -22,7 +22,7 @@ const InteractiveGameApp = dynamic(
 );
 
 interface GameLandingPageClientProps {
-  gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF";
+  gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF" | "BAI_GA";
   gameName: string;
   emoji: string;
 }

@@ -10,7 +10,7 @@ import { RefreshCw } from "lucide-react";
 import { useAlert } from "@/components/providers/AlertProvider";
 
 interface InteractiveGameAppProps {
-  gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF";
+  gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF" | "BAI_GA";
 }
 
 function InteractiveGameAppContent({ gameType }: InteractiveGameAppProps) {
@@ -21,7 +21,7 @@ function InteractiveGameAppContent({ gameType }: InteractiveGameAppProps) {
   // Trạng thái màn hình hiện tại: "LOBBY" (Dashboard) hoặc "GAME" (Bàn cờ)
   const [screen, setScreen] = useState<"LOBBY" | "GAME">("LOBBY");
   const [gameConfig, setGameConfig] = useState<{
-    gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF";
+    gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF" | "BAI_GA";
     mode: "BOT" | "FRIEND" | "RANDOM";
     details: any;
   } | null>(null);
@@ -153,7 +153,7 @@ function InteractiveGameAppContent({ gameType }: InteractiveGameAppProps) {
 
   // Vào phòng game
   const handleSelectGame = (
-    game: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF",
+    game: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF" | "BAI_GA",
     mode: "BOT" | "FRIEND" | "RANDOM",
     details: any
   ) => {

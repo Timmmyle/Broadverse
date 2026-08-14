@@ -11,6 +11,7 @@ import BattleshipView from "./BattleshipView";
 import BauCuaView from "./BauCuaView";
 import OAnQuanView from "./OAnQuanView";
 import WerewolfView from "./WerewolfView";
+import BaiGaView from "./BaiGaView";
 import { 
   ArrowLeft, Swords, Award, AlertTriangle, Clock, RefreshCw, Copy, Check, Coins
 } from "lucide-react";
@@ -20,7 +21,7 @@ import { sound } from "@/lib/sound";
 import { useLanguage } from "@/lib/i18n";
 
 interface GameRoomViewProps {
-  gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF";
+  gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF" | "BAI_GA";
   mode: "BOT" | "FRIEND" | "RANDOM";
   details: {
     roomId?: string;
@@ -103,6 +104,22 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
 
   if (!profile) return null;
 
+  const [roomId, setRoomId] = useState<string | undefined>(details.roomId);
+  const [room, setRoom] = useState<any | null>(null);
+
+  if (gameType === "BAI_GA" && (mode === "BOT" || room?.status === "PLAYING")) {
+    return (
+      <BaiGaView
+        mode={mode}
+        details={details}
+        userProfile={profile}
+        onBack={onBack}
+        refreshProfile={refreshProfile}
+        roomId={room?.id}
+      />
+    );
+  }
+
   if (gameType === "WEREWOLF") {
     return (
       <WerewolfView
@@ -139,8 +156,7 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
     );
   }
 
-  const [roomId, setRoomId] = useState<string | undefined>(details.roomId);
-  const [room, setRoom] = useState<any | null>(null);
+
   
   // Board state cho chế độ chơi Offline (Bot)
   const [localBoard, setLocalBoard] = useState<string[]>([]);
@@ -843,7 +859,7 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
     if (optimisticBoard && optimisticBoard[index] !== "") return; // Chống click đúp khi đang truyền mạng
 
     // Lấy trạng thái bàn cờ hiện tại
-    const currentBoard = optimisticBoard || JSON.parse(room.board);
+    const currentBoard = optimisticBoard || parseBoardSafely(room.board);
     if (currentBoard[index] !== "") return;
 
     // Nạp nước đi hiển thị ngay lập tức lên màn hình (<1ms)
@@ -1042,6 +1058,15 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
     }
   };
 
+  const parseBoardSafely = (boardStr: string | null) => {
+    if (!boardStr) return Array(boardSize).fill("");
+    try {
+      return JSON.parse(boardStr);
+    } catch (e) {
+      return Array(boardSize).fill("");
+    }
+  };
+
   // Xác định người chơi Online
   const isOnlineCreator = room?.playerXId === profile?.id;
   const mySymbol = isOnlineCreator ? "X" : "O";
@@ -1061,7 +1086,7 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
 
   const displayBoard = mode === "BOT" 
     ? localBoard 
-    : (optimisticBoard || (room ? JSON.parse(room.board) : Array(boardSize).fill("")));
+    : (optimisticBoard || (room ? parseBoardSafely(room.board) : Array(boardSize).fill("")));
 
   const currentTurnPlayer = mode === "BOT" 
     ? (localTurn === "X" ? "BẠN" : "BOT") 

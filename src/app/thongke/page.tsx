@@ -45,11 +45,17 @@ interface GamePopularity {
   count: number;
 }
 
+interface GmailAccount {
+  username: string;
+  email: string | null;
+}
+
 interface AnalyticsPayload {
   overview: OverviewData;
   dailyStats: DailyStat[];
   userComposition: UserComposition;
   gamesByType: GamePopularity[];
+  gmailAccounts: GmailAccount[];
 }
 
 export default function ThongKePage() {
@@ -59,6 +65,7 @@ export default function ThongKePage() {
   const [data, setData] = useState<AnalyticsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [gmailSearchQuery, setGmailSearchQuery] = useState("");
 
   // States for chart hovers
   const [hoveredLineIndex, setHoveredLineIndex] = useState<number | null>(null);
@@ -258,6 +265,13 @@ export default function ThongKePage() {
   const dailyStats = data?.dailyStats || [];
   const userComposition = data?.userComposition || { newUsers: 0, returningUsers: 0 };
   const gamesByType = data?.gamesByType || [];
+  const gmailAccounts = data?.gmailAccounts || [];
+
+  const filteredGmailAccounts = gmailAccounts.filter(
+    (account) =>
+      account.username.toLowerCase().includes(gmailSearchQuery.toLowerCase()) ||
+      (account.email || "").toLowerCase().includes(gmailSearchQuery.toLowerCase())
+  );
 
   // Line Chart Math configurations
   const svgWidth = 500;
@@ -1017,6 +1031,61 @@ export default function ThongKePage() {
 
           </div>
 
+        </div>
+
+        {/* 4. Row: Gmail Accounts List */}
+        <div className="pixel-box p-4 md:p-6 bg-[#1C1C18] border border-[#D4AF37]/10 rounded-xl shadow space-y-4">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-white/5 pb-4">
+            <div>
+              <h3 className="text-sm font-black uppercase text-white tracking-wide flex items-center gap-2">
+                <Users className="w-4.5 h-4.5 text-[#ff9f0a]" /> Danh sách tài khoản đăng ký Gmail
+              </h3>
+              <p className="text-[10px] text-gray-400">Danh sách tất cả người chơi liên kết tài khoản bằng thư điện tử Google Gmail</p>
+            </div>
+            <div className="bg-[#141412] border border-[#D4AF37]/20 px-3 py-1.5 rounded-lg flex items-center gap-2">
+              <span className="text-[10px] uppercase text-gray-400 font-bold tracking-wider">Tổng số lượng:</span>
+              <span className="text-xs text-[#ff9f0a] font-mono font-black">{gmailAccounts.length} người</span>
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <input
+              type="text"
+              placeholder="Tìm kiếm tên tài khoản hoặc Gmail..."
+              className="w-full sm:max-w-xs bg-[#141412] border border-[#D4AF37]/15 rounded-lg px-3 py-2 text-xs text-[#F3E5AB] placeholder-gray-500 focus:outline-none focus:border-[#ff9f0a] transition-colors"
+              value={gmailSearchQuery}
+              onChange={(e) => setGmailSearchQuery(e.target.value)}
+            />
+          </div>
+
+          <div className="overflow-x-auto border border-white/5 rounded-lg bg-[#141412]/50 max-h-80 overflow-y-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#141412] text-gray-400 uppercase font-bold tracking-wider border-b border-white/5 sticky top-0 z-10">
+                  <th className="py-3 px-4 w-16 text-center font-mono">STT</th>
+                  <th className="py-3 px-4">Tên tài khoản</th>
+                  <th className="py-3 px-4">Địa chỉ Gmail</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5 font-mono text-[11px] text-gray-300">
+                {filteredGmailAccounts.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="py-8 text-center text-gray-500 text-xs font-sans">
+                      Không tìm thấy tài khoản Gmail nào khớp
+                    </td>
+                  </tr>
+                ) : (
+                  filteredGmailAccounts.map((account, idx) => (
+                    <tr key={account.email || idx} className="hover:bg-white/[0.02] transition-colors">
+                      <td className="py-2.5 px-4 text-center text-gray-500 font-semibold">{idx + 1}</td>
+                      <td className="py-2.5 px-4 font-sans text-xs text-white font-bold">{account.username}</td>
+                      <td className="py-2.5 px-4 text-[#ff9f0a]">{account.email}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
 
       </div>

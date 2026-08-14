@@ -15,7 +15,7 @@ export async function POST(req: Request) {
     const userId = user.id;
     const { gameType, wager, forceBot } = await req.json(); // gameType: "TIC_TAC_TOE", "CARO", "BATTLESHIP" hoặc "BAU_CUA", wager: 0, 10, 50, 100, 999999
 
-    if (!["TIC_TAC_TOE", "CARO", "BATTLESHIP", "BAU_CUA", "O_AN_QUAN", "WEREWOLF"].includes(gameType)) {
+    if (!["TIC_TAC_TOE", "CARO", "BATTLESHIP", "BAU_CUA", "O_AN_QUAN", "WEREWOLF", "BAI_GA"].includes(gameType)) {
       return NextResponse.json({ error: "Loại game không hợp lệ" }, { status: 400 });
     }
 
@@ -541,8 +541,8 @@ export async function POST(req: Request) {
 
     const userLevel = profile.level;
 
-    // --- Fast path cho đấu Bot ---
-    if (forceBot) {
+    // --- Fast path cho đấu Bot (Luôn buộc đấu Bot với game BAI_GA) ---
+    if (forceBot || gameType === "BAI_GA") {
       // Xóa bản thân khỏi hàng chờ nếu có
       await prisma.matchmakingQueue.deleteMany({
         where: { playerId: userId }

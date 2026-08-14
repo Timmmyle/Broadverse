@@ -311,6 +311,22 @@ export async function GET(req: NextRequest) {
       }))
       .sort((a, b) => b.count - a.count);
 
+    const gmailAccounts = await prisma.user.findMany({
+      where: {
+        email: {
+          contains: "gmail.com",
+          mode: "insensitive"
+        }
+      },
+      select: {
+        username: true,
+        email: true
+      },
+      orderBy: {
+        createdAt: "desc"
+      }
+    });
+
     return NextResponse.json({
       overview: {
         totalUsers,
@@ -326,7 +342,8 @@ export async function GET(req: NextRequest) {
       },
       dailyStats,
       userComposition,
-      gamesByType
+      gamesByType,
+      gmailAccounts
     });
   } catch (error: any) {
     console.error("Lỗi API Analytics:", error);

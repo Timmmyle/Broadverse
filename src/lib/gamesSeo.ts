@@ -10,7 +10,7 @@ export interface GameFaq {
 
 export interface GameSeoInfo {
   slug: string;
-  gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF";
+  gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF" | "BAI_GA";
   name: string;
   title: string;
   description: string;
@@ -214,6 +214,35 @@ export const GAMES_SEO_LIST: GameSeoInfo[] = [
     ],
     anchorText: "Chơi Ô Ăn Quan Online",
     emoji: "🏺"
+  },
+  {
+    slug: "bai-ga",
+    gameType: "BAI_GA",
+    name: "Gà Chiến",
+    title: "Gà Chiến Online – Game Thẻ Gà Chiến Chiến Thuật 1v1 | Vuiga",
+    description: "Chơi Gà Chiến online miễn phí cùng bạn bè hoặc Bot. Game thẻ bài chiến thuật lấy cảm hứng từ Yu-Gi-Oh nhưng đơn giản và vui nhộn hơn tại Vuiga.",
+    tagline: "Lập quốc cho bầy gà, đánh bài hack não 1v1",
+    intro: "Gà Chiến là một card game chiến thuật 1v1 độc đáo, lấy cảm hứng từ Yu-Gi-Oh với nhịp độ nhanh. Bạn sẽ triệu hồi những chú Gà dũng mãnh, trang bị vũ khí tối tân, đặt bẫy úp sập và biến đổi Không gian chiến trường để giành chiến thắng.",
+    playerCount: "1 - 2 người chơi (Đấu tay đôi)",
+    rules: [
+      "Mỗi người chơi bắt đầu với 20 HP. Triệu hồi Gà chính để tấn công đối thủ và làm lá chắn bảo vệ HP.",
+      "Bắt buộc dùng bài phép Cổng Không Gian để biến đổi giữa 3 Không gian: Đồng Cỏ, Hầm Ngục, Thiên Đường.",
+      "Gà phụ thuộc không gian sẽ bị mất kỹ năng khi ở sai Không gian, còn Gà độc quyền chỉ được triệu hồi tại đúng Không gian đó.",
+      "Trang bị tối đa 1 Vũ khí + 2 Trang bị để cường hóa Gà. Đặt tối đa 2 Bẫy ẩn để phản ứng với hành động của đối phương.",
+      "Quy tắc lượt đi: Thẻ 🟢 cho phép tiếp tục hành động, thẻ 🔴 kết thúc lượt ngay lập tức."
+    ],
+    howToPlay: [
+      "Bước 1: Bấm nút 'Chơi Gà Chiến ngay' để chọn chế độ đấu Bot (Dễ/Khó) hoặc Đấu cục bộ (Local).",
+      "Bước 2: Lựa chọn 2 Không gian để hệ thống tạo Deck 30 lá bài tự động.",
+      "Bước 3: Triệu hồi Gà lên sân, trang bị vũ khí, úp bẫy và sử dụng phép cổng để thay đổi thuộc tính bàn đấu, tấn công làm giảm HP đối phương về 0."
+    ],
+    faqs: [
+      { q: "Có những Không gian nào trong game?", a: "Game có 3 Không gian: Đồng Cỏ (🌳 phòng thủ & hồi phục), Hầm Ngục (🕳️ chiến đấu & sát thương lớn), Thiên Đường (☁️ hiệu ứng đặc biệt & hồi sinh)." },
+      { q: "Thay Gà có được giữ lại trang bị không?", a: "Khi thay Gà bằng bài phép Thay Gà, bạn được chọn đúng 1 món Trang bị hoặc Vũ khí để giữ lại trên tay, các món khác sẽ bị hủy vào Mộ." },
+      { q: "Khi hết bài trong bộ bài (Deck) sẽ ra sao?", a: "Trong đấu Rank, hết bài sẽ xử thua ngay lập tức. Trong đấu Bot/Bạn bè, bạn có thể chọn xáo bài mới từ Mộ hoặc thua ngay (Bot dễ tự động xáo, Bot khó xử thua)." }
+    ],
+    anchorText: "Chơi Gà Chiến Online",
+    emoji: "🐔"
   }
 ];
 

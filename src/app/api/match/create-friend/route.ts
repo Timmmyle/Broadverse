@@ -14,7 +14,7 @@ export async function POST(req: Request) {
     const creatorId = user.id;
     const { gameType, wager } = await req.json();
 
-    if (!["TIC_TAC_TOE", "CARO", "BATTLESHIP", "BAU_CUA", "O_AN_QUAN", "WEREWOLF"].includes(gameType)) {
+    if (!["TIC_TAC_TOE", "CARO", "BATTLESHIP", "BAU_CUA", "O_AN_QUAN", "WEREWOLF", "BAI_GA"].includes(gameType)) {
       return NextResponse.json({ error: "Loại game không hợp lệ" }, { status: 400 });
     }
 
@@ -103,6 +103,8 @@ export async function POST(req: Request) {
     } else if (gameType === "O_AN_QUAN") {
       const { createInitialGameState } = await import("@/lib/oAnQuanEngine");
       initialBoard = JSON.stringify(createInitialGameState());
+    } else if (gameType === "BAI_GA") {
+      initialBoard = "";
     } else {
       const boardSize = gameType === "TIC_TAC_TOE" ? 9 : 144;
       initialBoard = JSON.stringify(Array(boardSize).fill(""));

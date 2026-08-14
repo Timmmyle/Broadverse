@@ -17,13 +17,14 @@ import confetti from "canvas-confetti";
 import OnlineActivityBar from "./OnlineActivityBar";
 import VictoryShareModal from "./VictoryShareModal";
 import { sound } from "@/lib/sound";
-import { Share2, Gift as GiftIcon, UserCheck } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
+import { useRouter } from "next/navigation";
+import { Share2, Gift as GiftIcon, UserCheck } from "lucide-react";
 
 
 interface DashboardProps {
-  onSelectGame: (game: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF", mode: "BOT" | "FRIEND" | "RANDOM", details: any) => void;
-  initialGame?: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF";
+  onSelectGame: (game: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF" | "BAI_GA", mode: "BOT" | "FRIEND" | "RANDOM", details: any) => void;
+  initialGame?: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF" | "BAI_GA";
 }
 
 export default function Dashboard({ onSelectGame, initialGame }: DashboardProps) {
@@ -31,6 +32,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
   const { showAlert, showConfirm } = useAlert();
   const { t, lang } = useLanguage();
   const supabase = createClient();
+  const router = useRouter();
 
   // Tab chính trên PC: "PLAY" | "SHOP" | "SETTINGS"
   // Trên Mobile, 4 tab bottom bar sẽ map tới các view: "PLAY" (Đấu), "SHOP" (Cửa hàng), "BP" (Battle Pass), "SOCIAL" (Cá nhân & Bạn bè)
@@ -85,7 +87,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
   // State tìm kiếm trận ngẫu nhiên
   const [matchmaking, setMatchmaking] = useState<{
     active: boolean;
-    gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF";
+    gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF" | "BAI_GA";
     wager: number;
   } | null>(null);
 
@@ -111,7 +113,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
   const [cashError, setCashError] = useState("");
 
   // Game Options
-  const [selectedGame, setSelectedGame] = useState<"TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF">(initialGame || "CARO");
+  const [selectedGame, setSelectedGame] = useState<"TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF" | "BAI_GA">(initialGame || "CARO");
   const [selectedMode, setSelectedMode] = useState<"BOT" | "FRIEND" | "RANDOM">("BOT");
   const [botDifficulty, setBotDifficulty] = useState<"RANDOM" | "EASY" | "HARD">("EASY");
   const [matchWager, setMatchWager] = useState<number>(0);
@@ -189,6 +191,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
     WEREWOLF: Math.floor(totalOnline * 0.14),
     TIC_TAC_TOE: Math.floor(totalOnline * 0.11),
     BATTLESHIP: Math.floor(totalOnline * 0.07),
+    BAI_GA: Math.floor(totalOnline * 0.08),
   };
 
   const handleApplyReferral = async () => {
@@ -959,6 +962,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
     else if (game === "BAU_CUA") elo = profile?.eloBauCua ?? 100;
     else if (game === "O_AN_QUAN") elo = (profile as any)?.eloOAnQuan ?? 100;
     else if (game === "WEREWOLF") elo = (profile as any)?.eloWerewolf ?? 100;
+    else if (game === "BAI_GA") elo = (profile as any)?.eloBaiGa ?? 100;
     return { elo, rank: getRankFromElo(elo, lang) };
   };
 
@@ -1965,6 +1969,18 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                             </span>
                             <span className="text-[10px] text-emerald-400 font-normal relative z-10">⚡ {gameActiveCounts.WEREWOLF} online</span>
                           </button>
+                          <button
+                            onClick={() => {
+                              setSelectedGame("BAI_GA");
+                              setMatchWager(0);
+                            }}
+                            className={`py-2 px-2 rounded-lg text-[12px] font-semibold transition border text-center relative overflow-hidden flex flex-col items-center justify-center ${selectedGame === "BAI_GA" ? "border-orange-500 bg-orange-950/60 text-orange-300 shadow-[0_0_10px_rgba(249,115,22,0.3)]" : "border-orange-500/20 bg-[#1C1C18] text-[#F3E5AB]/80 hover:bg-[#1C1C18]/80 hover:text-white"}`}
+                          >
+                            <span className="relative z-10 flex items-center justify-center gap-1">
+                              {lang === "vi" ? "Gà Chiến 🐔" : "Chicken Cards 🐔"} <span className="text-[9px] bg-orange-600 text-white font-bold px-1 rounded">HOT</span>
+                            </span>
+                            <span className="text-[10px] text-emerald-400 font-normal relative z-10">⚡ {gameActiveCounts.BAI_GA} online</span>
+                          </button>
                         </div>
                       </div>
 
@@ -1986,6 +2002,17 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                           >
                             <ChevronRight className="w-3 h-3 mr-2" /> {t("mode_friend")}
                           </button>
+                          {selectedGame === "BAI_GA" && (
+                            <button
+                              onClick={() => {
+                                sound.playClick();
+                                router.push("/baotang");
+                              }}
+                              className="flex items-center justify-start py-2 px-3 rounded-lg text-[12px] font-semibold transition border border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"
+                            >
+                              <ChevronRight className="w-3 h-3 mr-2" /> {lang === "vi" ? "📖 Bộ Bài (Thư Viện)" : "📖 Card Deck (Library)"}
+                            </button>
+                          )}
                           <button
                             onClick={() => setSelectedMode("RANDOM")}
                             className={`flex items-center justify-start py-2 px-3 rounded-lg text-[12px] font-semibold transition border ${selectedMode === "RANDOM" ? "border-[#D4AF37]/45 bg-[#232319] text-[#D4AF37]" : "border-transparent bg-[#1C1C18] text-[#F3E5AB]/60 hover:bg-[#1C1C18]/80 hover:text-white"}`}
@@ -2073,6 +2100,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                             else if (selectedGame === "BAU_CUA") pts = profile?.rankPointsBauCua || 0;
                             else if (selectedGame === "O_AN_QUAN") pts = (profile as any)?.rankPointsOAnQuan || 0;
                             else if (selectedGame === "WEREWOLF") pts = (profile as any)?.rankPointsWerewolf || 0;
+                            else if (selectedGame === "BAI_GA") pts = (profile as any)?.rankPointsBaiGa || 0;
 
                             const gameTitles: Record<string, string> = {
                               CARO: "Gomoku (Caro 5)",
@@ -2081,6 +2109,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                               BAU_CUA: "Bau Cua (Dice)",
                               O_AN_QUAN: "O An Quan (Mancala)",
                               WEREWOLF: lang === "vi" ? "Ma Sói 4 Người" : "Werewolf 4 Players",
+                              BAI_GA: lang === "vi" ? "Gà Chiến 1v1" : "Chicken Cards 1v1",
                             };
 
                             const progressPercent = Math.min(100, Math.max(0, pts));

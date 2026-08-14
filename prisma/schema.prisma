@@ -72,6 +72,12 @@ model User {
   rankDivisionWerewolf     Int      @default(4)
   rankPointsWerewolf       Int      @default(0)
 
+  // Rank riêng biệt cho Bài Gà
+  eloBaiGa                 Int      @default(100)
+  rankTierBaiGa            Int      @default(1)
+  rankDivisionBaiGa        Int      @default(4)
+  rankPointsBaiGa          Int      @default(0)
+
   // Danh tính tùy chỉnh & Kho đồ sưu tập
   equippedChickenSkin String   @default("default")     // ID Skin Gà đang trang bị
   equippedDiceSkin    String   @default("default")     // ID Skin xúc xắc đang dùng

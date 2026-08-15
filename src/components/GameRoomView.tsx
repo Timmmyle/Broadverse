@@ -107,54 +107,7 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
   const [roomId, setRoomId] = useState<string | undefined>(details.roomId);
   const [room, setRoom] = useState<any | null>(null);
 
-  if (gameType === "BAI_GA" && (mode === "BOT" || room?.status === "PLAYING")) {
-    return (
-      <BaiGaView
-        mode={mode}
-        details={details}
-        userProfile={profile}
-        onBack={onBack}
-        refreshProfile={refreshProfile}
-        roomId={room?.id}
-      />
-    );
-  }
 
-  if (gameType === "WEREWOLF") {
-    return (
-      <WerewolfView
-        mode={mode}
-        details={details}
-        profile={profile}
-        onBack={onBack}
-        refreshProfile={refreshProfile}
-      />
-    );
-  }
-
-  if (gameType === "BAU_CUA") {
-    return (
-      <BauCuaView
-        mode={mode}
-        details={details}
-        profile={profile}
-        onBack={onBack}
-        refreshProfile={refreshProfile}
-      />
-    );
-  }
-
-  if (gameType === "BATTLESHIP") {
-    return (
-      <BattleshipView
-        mode={mode}
-        details={details}
-        profile={profile}
-        onBack={onBack}
-        refreshProfile={refreshProfile}
-      />
-    );
-  }
 
 
   
@@ -620,6 +573,55 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [room, mode]);
+
+  if (gameType === "BAI_GA" && (mode === "BOT" || room?.status === "PLAYING")) {
+    return (
+      <BaiGaView
+        mode={mode}
+        details={details}
+        userProfile={profile}
+        onBack={onBack}
+        refreshProfile={refreshProfile}
+        roomId={room?.id}
+      />
+    );
+  }
+
+  if (gameType === "WEREWOLF") {
+    return (
+      <WerewolfView
+        mode={mode}
+        details={details}
+        profile={profile}
+        onBack={onBack}
+        refreshProfile={refreshProfile}
+      />
+    );
+  }
+
+  if (gameType === "BAU_CUA") {
+    return (
+      <BauCuaView
+        mode={mode}
+        details={details}
+        profile={profile}
+        onBack={onBack}
+        refreshProfile={refreshProfile}
+      />
+    );
+  }
+
+  if (gameType === "BATTLESHIP") {
+    return (
+      <BattleshipView
+        mode={mode}
+        details={details}
+        profile={profile}
+        onBack={onBack}
+        refreshProfile={refreshProfile}
+      />
+    );
+  }
 
   // Hiển thị kết quả game đấu Online
   const showOnlineResult = (finishedRoom: any) => {

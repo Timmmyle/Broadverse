@@ -1177,6 +1177,8 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
           <span className="block text-[12px] text-pixel-blue uppercase tracking-widest">
             {gameType === "TIC_TAC_TOE" 
               ? (lang === "vi" ? "Caro 3x3" : "Tic-Tac-Toe 3x3") 
+              : gameType === "BAI_GA"
+              ? (lang === "vi" ? "Bài chiến gà" : "War Chicken")
               : (lang === "vi" ? "Gomoku (Caro 5)" : "Caro 12x12")}
           </span>
           <span className="text-[12px] text-pixel-yellow uppercase mt-1">
@@ -1220,7 +1222,9 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
             <h2 className="text-xs text-pixel-yellow uppercase tracking-wider border-b border-black pb-3">Phòng Đấu Bạn Bè</h2>
             
             <p className="text-[12px] text-gray-400 leading-relaxed uppercase">
-              Hãy gửi link mời bên dưới cho bạn bè để cùng tham gia đấu cờ cược {room.wager} Coin.
+              {gameType === "BAI_GA"
+                ? (lang === "vi" ? `Hãy gửi link mời bên dưới cho bạn bè để cùng tham gia đấu Bài chiến gà cược ${room.wager} Coin.` : `Send the invite link below to your friends to join War Chicken wager ${room.wager} Coins.`)
+                : (lang === "vi" ? `Hãy gửi link mời bên dưới cho bạn bè để cùng tham gia đấu cờ cược ${room.wager} Coin.` : `Send the invite link below to your friends to join chess wager ${room.wager} Coins.`)}
             </p>
 
             <div className="pixel-box-nested p-4 flex flex-col items-center justify-center bg-black">

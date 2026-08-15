@@ -27,6 +27,11 @@ export async function POST(req: Request) {
       return NextResponse.json(room);
     }
 
+    // Nếu người chơi chính là người đã tham gia, trả về phòng luôn
+    if (room.playerOId === playerId) {
+      return NextResponse.json(room);
+    }
+
     const isMultiplayerRoom = room.gameType === "BAU_CUA" || room.gameType === "WEREWOLF";
 
     // Kiểm tra xem đã có trong phòng chưa

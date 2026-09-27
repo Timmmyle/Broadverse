@@ -31,6 +31,7 @@ import {
   VolumeX,
   Bot,
   User,
+  Users,
   Trophy,
   ArrowLeft,
   Heart,
@@ -46,6 +47,7 @@ import confetti from "canvas-confetti";
 import { useLanguage } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/client";
 import { QRCodeSVG } from "qrcode.react";
+import { sound } from "@/lib/sound";
 
 interface BaiGaViewProps {
   mode: "BOT" | "FRIEND" | "LOCAL" | "RANDOM";
@@ -69,15 +71,22 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
   const supabase = createClient();
   const [roomId, setRoomId] = useState<string | undefined>(initialRoomId);
   const [roomData, setRoomData] = useState<any>(null);
-  const [isPlayer1, setIsPlayer1] = useState<boolean>(true);
+  const isPlayer1 = roomId && roomData && userProfile
+    ? userProfile.id === roomData.playerXId
+    : true;
+  const opponentProfile = isPlayer1 ? roomData?.playerO : roomData?.playerX;
+  const opponentName = opponentProfile?.username || (roomId ? "Đang chờ..." : "Đối thủ");
   const [copiedLink, setCopiedLink] = useState(false);
+  const lastSpaceClickRef = useRef<number>(0);
 
   // --- STATE CỦA GAME ---
   const [gameState, setGameState] = useState<BaiGaGameState | null>(null);
   const [selectedSpacesP1, setSelectedSpacesP1] = useState<SpaceType[]>(["GRASSLAND", "DUNGEON"]);
   const [selectedSpacesP2, setSelectedSpacesP2] = useState<SpaceType[]>(["DUNGEON", "HEAVEN"]);
   const [botDifficulty, setBotDifficulty] = useState<"EASY" | "HARD">("HARD");
-  const [gameSetupMode, setGameSetupMode] = useState<"BOT_EASY" | "BOT_HARD" | "FRIEND">("BOT_HARD");
+  const [gameSetupMode, setGameSetupMode] = useState<"BOT_EASY" | "BOT_HARD" | "FRIEND">(
+    mode === "FRIEND" ? "FRIEND" : "BOT_HARD"
+  );
   const [gameStarted, setGameStarted] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
 
@@ -101,17 +110,12 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
   };
 
   const updateSpacesInDb = async (spaces: SpaceType[], isP1: boolean) => {
-    if (!roomId) return;
+    if (!roomId || roomData?.status !== "WAITING") return;
     try {
-      const { data } = await supabase
-        .from("GameRoom")
-        .select("board")
-        .eq("id", roomId)
-        .single();
       let currentBoard: any = {};
-      if (data?.board) {
+      if (roomData?.board) {
         try {
-          currentBoard = JSON.parse(data.board);
+          currentBoard = JSON.parse(roomData.board);
         } catch (e) {}
       }
       if (isP1) {
@@ -124,23 +128,49 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
         .update({ board: JSON.stringify(currentBoard) })
         .eq("id", roomId);
     } catch (e) {
-      console.error("Lỗi cập nhật spaces lên DB:", e);
+      console.error("Lỗi cập nhật không gian cờ lên DB:", e);
     }
   };
 
   // Đồng bộ không gian chọn của P1
   useEffect(() => {
-    if (roomId && isPlayer1 && selectedSpacesP1.length > 0) {
-      updateSpacesInDb(selectedSpacesP1, true);
+    if (!roomId || !userProfile || !roomData) return;
+    if (roomData.status !== "WAITING") return;
+    if (isPlayer1 && selectedSpacesP1.length > 0) {
+      let dbP1Spaces: string[] = [];
+      if (roomData.board) {
+        try {
+          const parsed = JSON.parse(roomData.board);
+          if (parsed && parsed.p1Spaces) dbP1Spaces = parsed.p1Spaces;
+        } catch (e) {}
+      }
+      const isSame = dbP1Spaces.length === selectedSpacesP1.length &&
+        selectedSpacesP1.every((val) => dbP1Spaces.includes(val));
+      if (!isSame) {
+        updateSpacesInDb(selectedSpacesP1, true);
+      }
     }
-  }, [selectedSpacesP1, isPlayer1, roomId]);
+  }, [selectedSpacesP1, isPlayer1, roomId, userProfile, roomData]);
 
   // Đồng bộ không gian chọn của P2
   useEffect(() => {
-    if (roomId && !isPlayer1 && selectedSpacesP2.length > 0) {
-      updateSpacesInDb(selectedSpacesP2, false);
+    if (!roomId || !userProfile || !roomData) return;
+    if (roomData.status !== "WAITING") return;
+    if (!isPlayer1 && selectedSpacesP2.length > 0) {
+      let dbP2Spaces: string[] = [];
+      if (roomData.board) {
+        try {
+          const parsed = JSON.parse(roomData.board);
+          if (parsed && parsed.p2Spaces) dbP2Spaces = parsed.p2Spaces;
+        } catch (e) {}
+      }
+      const isSame = dbP2Spaces.length === selectedSpacesP2.length &&
+        selectedSpacesP2.every((val) => dbP2Spaces.includes(val));
+      if (!isSame) {
+        updateSpacesInDb(selectedSpacesP2, false);
+      }
     }
-  }, [selectedSpacesP2, isPlayer1, roomId]);
+  }, [selectedSpacesP2, isPlayer1, roomId, userProfile, roomData]);
 
   // Đăng ký Supabase Realtime để đồng bộ bàn đấu online
   useEffect(() => {
@@ -150,14 +180,15 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
       try {
         const { data } = await supabase
           .from("GameRoom")
-          .select("*")
+          .select(`
+            *,
+            playerX:User!GameRoom_playerXId_fkey(*),
+            playerO:User!GameRoom_playerOId_fkey(*)
+          `)
           .eq("id", roomId)
           .single();
         if (data) {
           setRoomData(data);
-          if (userProfile) {
-            setIsPlayer1(userProfile.id === data.playerXId);
-          }
           if (data.board) {
             try {
               const parsed = JSON.parse(data.board);
@@ -190,6 +221,12 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
         (payload) => {
           const updatedRoom = payload.new;
           if (updatedRoom) {
+            // Nếu có đối thủ vừa mới tham gia (playerOId đổi từ null/undefined sang có ID)
+            const opponentJoined = updatedRoom.playerOId && (!roomData || !roomData.playerOId);
+            if (opponentJoined) {
+              fetchInitialRoom();
+              return;
+            }
             setRoomData(updatedRoom);
             if (updatedRoom.board) {
               try {
@@ -198,8 +235,12 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
                   setGameState(parsed);
                   setGameStarted(true);
                 } else {
-                  if (parsed.p1Spaces) setSelectedSpacesP1(parsed.p1Spaces);
-                  if (parsed.p2Spaces) setSelectedSpacesP2(parsed.p2Spaces);
+                  // Chỉ cập nhật lựa chọn của đối thủ để tránh ghi đè giật lag
+                  if (isPlayer1) {
+                    if (parsed.p2Spaces) setSelectedSpacesP2(parsed.p2Spaces);
+                  } else {
+                    if (parsed.p1Spaces) setSelectedSpacesP1(parsed.p1Spaces);
+                  }
                 }
               } catch (e) {}
             }
@@ -251,6 +292,35 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
   // Audio Context & Scroll Refs
   const audioCtxRef = useRef<AudioContext | null>(null);
   const logContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const handleExitRoom = async () => {
+    setShowExitConfirm(false);
+    if (roomId) {
+      try {
+        if (roomData?.status === "PLAYING") {
+          // Xử thua ngay lập tức
+          const res = await fetch("/api/match/forfeit", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ roomId, action: "SURRENDER" }),
+          });
+          if (!res.ok) {
+            const err = await res.json();
+            alert(err.error || "Không thể xử lý đầu hàng!");
+          }
+        } else if (roomData?.status === "WAITING" && isPlayer1) {
+          // Hủy phòng nếu chủ phòng thoát khi chưa ai vào
+          await supabase
+            .from("GameRoom")
+            .update({ status: "FINISHED" })
+            .eq("id", roomId);
+        }
+      } catch (err) {
+        console.error("Lỗi khi rời phòng:", err);
+      }
+    }
+    onBack();
+  };
 
   // Tự động cuộn xuống dưới cùng của nhật ký khi có tin mới
   useEffect(() => {
@@ -387,7 +457,6 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
         .then((room) => {
           setRoomId(room.id);
           setRoomData(room);
-          setIsPlayer1(true);
         })
         .catch((err) => {
           alert("Lỗi tạo phòng bạn bè: " + err.message);
@@ -431,10 +500,10 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
     if (!gameStarted || !gameState || gameState.gameOver) return;
 
     const isBotTurn = gameState.activePlayerId === "player2";
-    const isBotMode = gameState.mode === "BOT_EASY" || gameState.mode === "BOT_HARD";
+    const isBotMode = (gameState.mode === "BOT_EASY" || gameState.mode === "BOT_HARD") && (!roomId || roomData?.playerOId === "bot");
 
     if (isBotTurn && isBotMode && !combatAnim) {
-      const difficulty = gameState.mode === "BOT_EASY" ? "EASY" : "HARD";
+      const difficulty = (gameState.mode === "BOT_EASY" || (gameState.mode === "RANK" && botDifficulty === "EASY")) ? "EASY" : "HARD";
       const timer = setTimeout(() => {
         const botAction = getBaiGaBotMove(gameState, "player2", difficulty);
         handleExecuteAction("player2", botAction);
@@ -503,7 +572,12 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
 
     // --- INTERCEPT BANNER HÀNH ĐỘNG ---
     const def = action.cardId ? BAI_GA_CARD_POOL[action.cardId] : null;
-    const actorName = playerId === "player1" ? "Bạn" : "Bot";
+    const isBotMode = gameState.mode.startsWith("BOT") && (!roomId || roomData?.playerOId === "bot");
+    const getPlayerName = (pId: string) => {
+      if (pId === (isPlayer1 ? "player1" : "player2")) return "Bạn";
+      return isBotMode ? "Bot" : "Đối thủ";
+    };
+    const actorName = getPlayerName(playerId);
 
     if (action.type === "SUMMON" && action.instanceId && def) {
       const res = summonChicken(nextState, playerId, action.instanceId);
@@ -686,8 +760,11 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
       const res = executeAttack(calculationState, playerId);
 
       const isP1 = playerId === "player1";
-      const attackerName = isP1 ? "Bạn" : "Bot";
-      const defenderName = isP1 ? "Bot" : "Bạn";
+      const isAttackerP1 = isP1;
+      const isSelfAttacker = isAttackerP1 === isPlayer1;
+      const isBotMode = gameState.mode.startsWith("BOT") && (!roomId || roomData?.playerOId === "bot");
+      const attackerName = isSelfAttacker ? "Bạn" : (isBotMode ? "Bot" : "Đối thủ");
+      const defenderName = isSelfAttacker ? (isBotMode ? "Bot" : "Đối thủ") : "Bạn";
 
       const p1ChickenBefore = beforeState.players.player1.fieldChicken;
       const p2ChickenBefore = beforeState.players.player2.fieldChicken;
@@ -822,9 +899,14 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
       const res = endTurn(nextState);
       events = res.events;
       playSound("draw");
+      const nextPlayerId = playerId === "player1" ? "player2" : "player1";
+      const isNextSelf = nextPlayerId === localPlayerId;
+      const isBotMode = gameState.mode.startsWith("BOT") && (!roomId || roomData?.playerOId === "bot");
+      const nextPlayerName = isNextSelf ? "Bạn" : (isBotMode ? "Bot" : "Đối thủ");
+
       setMiddleBanner({
         title: "🔄 ĐỔI LƯỢT",
-        subtitle: `Lượt chơi chuyển sang ${playerId === "player1" ? "Bot" : "Bạn"}!`,
+        subtitle: `Lượt chơi chuyển sang ${nextPlayerName}!`,
         type: "info"
       });
       setTimeout(() => setMiddleBanner(null), 1200);
@@ -850,13 +932,33 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
   };
 
   const toggleSpaceSelection = (space: SpaceType) => {
-    if (selectedSpacesP1.includes(space)) {
-      setSelectedSpacesP1(selectedSpacesP1.filter((s) => s !== space));
-    } else {
-      if (selectedSpacesP1.length < 2) {
-        setSelectedSpacesP1([...selectedSpacesP1, space]);
+    const now = Date.now();
+    if (now - lastSpaceClickRef.current < 350) return; // Throttling: Chống click đúp và lặp âm thanh
+    lastSpaceClickRef.current = now;
+
+    if (soundEnabled) {
+      sound.playClick();
+    }
+
+    if (isPlayer1) {
+      if (selectedSpacesP1.includes(space)) {
+        setSelectedSpacesP1(selectedSpacesP1.filter((s) => s !== space));
       } else {
-        setSelectedSpacesP1([selectedSpacesP1[1], space]);
+        if (selectedSpacesP1.length < 2) {
+          setSelectedSpacesP1([...selectedSpacesP1, space]);
+        } else {
+          setSelectedSpacesP1([selectedSpacesP1[1], space]);
+        }
+      }
+    } else {
+      if (selectedSpacesP2.includes(space)) {
+        setSelectedSpacesP2(selectedSpacesP2.filter((s) => s !== space));
+      } else {
+        if (selectedSpacesP2.length < 2) {
+          setSelectedSpacesP2([...selectedSpacesP2, space]);
+        } else {
+          setSelectedSpacesP2([selectedSpacesP2[1], space]);
+        }
       }
     }
   };
@@ -1026,7 +1128,7 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
 
         <div className="w-full max-w-md pixel-box p-8 bg-[#1C1C18]/90 border border-[#D4AF37]/25 shadow-2xl relative z-10 space-y-6 text-center">
           <button
-            onClick={onBack}
+            onClick={() => setShowExitConfirm(true)}
             className="absolute left-4 top-4 text-[#F3E5AB]/60 hover:text-white flex items-center gap-1.5 text-xs transition border border-[#D4AF37]/10 px-3 py-1.5 rounded-lg bg-[#141412]/80 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" /> Quay lại
@@ -1074,8 +1176,8 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
         <div className="w-full max-w-2xl pixel-box p-8 bg-[#1C1C18]/90 border border-[#D4AF37]/25 shadow-2xl relative z-10 space-y-8">
           <div className="text-center space-y-3">
             <button
-              onClick={onBack}
-              className="absolute left-4 top-4 text-[#F3E5AB]/60 hover:text-white flex items-center gap-1.5 text-xs transition border border-[#D4AF37]/10 px-3 py-1.5 rounded-lg bg-[#141412]/80"
+              onClick={() => setShowExitConfirm(true)}
+              className="absolute left-4 top-4 text-[#F3E5AB]/60 hover:text-white flex items-center gap-1.5 text-xs transition border border-[#D4AF37]/10 px-3 py-1.5 rounded-lg bg-[#141412]/80 cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" /> Quay lại
             </button>
@@ -1094,8 +1196,8 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
 
           <hr className="border-t border-[#D4AF37]/10" />
 
-          {/* Chọn chế độ chơi (chỉ hiện nếu không phải Xếp Hạng) */}
-          {mode !== "RANDOM" ? (
+          {/* Chọn chế độ chơi (chỉ hiện nếu không phải Xếp Hạng hay Đấu Bạn Bè) */}
+          {(mode !== "RANDOM" && mode !== "FRIEND") ? (
             <div className="space-y-3">
               <h3 className="text-sm font-bold uppercase text-[#FF9F0A] tracking-wider">
                 1. Chọn chế độ đấu trí:
@@ -1122,13 +1224,22 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
                 ))}
               </div>
             </div>
-          ) : (
+          ) : mode === "RANDOM" ? (
             <div className="p-4 rounded-xl border border-orange-500/20 bg-orange-950/10 text-center space-y-1">
               <div className="text-xs font-black uppercase text-[#FF9F0A] tracking-widest flex items-center justify-center gap-1.5 animate-pulse">
                 <span>🏆</span> CHẾ ĐỘ XẾP HẠNG (RANKED)
               </div>
               <p className="text-[10px] text-[#F3E5AB]/75">
                 Đối thủ: Bot AI ({botDifficulty === "EASY" ? "Dễ" : "Khó"}) dựa trên Elo của bạn ({userProfile?.eloBaiGa ?? 100}).
+              </p>
+            </div>
+          ) : (
+            <div className="p-4 rounded-xl border border-[#D4AF37]/20 bg-[#1C1C18] text-center space-y-1">
+              <div className="text-xs font-black uppercase text-[#FF9F0A] tracking-widest flex items-center justify-center gap-1.5 animate-pulse">
+                👥 ĐẤU BẠN BÈ (FRIEND MATCH)
+              </div>
+              <p className="text-[10px] text-[#F3E5AB]/75">
+                Đối thủ: <span className="font-extrabold text-white">{opponentName}</span>
               </p>
             </div>
           )}
@@ -1140,7 +1251,7 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
                 2. Chọn Không Gian Cho Bộ Bài (Chọn 2/3):
               </h3>
               <span className="text-xs font-mono text-[#D4AF37]">
-                {selectedSpacesP1.length}/2 Đã chọn
+                {(isPlayer1 ? selectedSpacesP1 : selectedSpacesP2).length}/2 Đã chọn
               </span>
             </div>
             <div className="grid grid-cols-3 gap-3">
@@ -1149,7 +1260,7 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
                 { space: "DUNGEON" as SpaceType, emoji: "🕳️", name: "Hầm Ngục", style: "border-orange-500/20 hover:border-orange-400 text-orange-400 bg-orange-950/20" },
                 { space: "HEAVEN" as SpaceType, emoji: "☁️", name: "Thiên Đường", style: "border-sky-500/20 hover:border-sky-400 text-sky-400 bg-sky-950/20" },
               ].map((spaceOpt) => {
-                const isSelected = selectedSpacesP1.includes(spaceOpt.space);
+                const isSelected = (isPlayer1 ? selectedSpacesP1 : selectedSpacesP2).includes(spaceOpt.space);
                 return (
                   <button
                     key={spaceOpt.space}
@@ -1172,17 +1283,63 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
           </div>
 
           {/* Nút bắt đầu */}
-          <button
-            onClick={handleStartGame}
-            disabled={selectedSpacesP1.length !== 2}
-            className={`w-full py-4 text-sm font-bold uppercase tracking-wider rounded-xl transition cursor-pointer ${
-              selectedSpacesP1.length === 2
-                ? "bg-gradient-to-r from-[#D4AF37] to-[#FF9F0A] text-black hover:scale-[1.01] active:scale-[0.99] font-extrabold shadow-lg"
-                : "bg-gray-800 text-gray-500 cursor-not-allowed"
-            }`}
-          >
-            Vào Trận Quyết Đấu
-          </button>
+          {(() => {
+            const isOnline = !!roomId;
+            const mySelectedSpaces = isPlayer1 ? selectedSpacesP1 : selectedSpacesP2;
+
+            if (isOnline) {
+              if (isPlayer1) {
+                // Chủ phòng (Player 1)
+                const isReadyToStart = selectedSpacesP1.length === 2 && selectedSpacesP2.length === 2;
+                return (
+                  <button
+                    onClick={handleStartGame}
+                    disabled={!isReadyToStart}
+                    className={`w-full py-4 text-xs font-bold uppercase tracking-wider rounded-xl transition cursor-pointer ${
+                      isReadyToStart
+                        ? "bg-gradient-to-r from-[#D4AF37] to-[#FF9F0A] text-black hover:scale-[1.01] active:scale-[0.99] font-extrabold shadow-lg"
+                        : "bg-gray-800 text-gray-500 cursor-not-allowed"
+                    }`}
+                  >
+                    {isReadyToStart
+                      ? "Vào Trận Quyết Đấu"
+                      : selectedSpacesP1.length !== 2
+                      ? "Hãy chọn đủ 2 Không Gian cho bạn"
+                      : "Chờ đối thủ sẵn sàng (đối thủ chưa chọn)..."}
+                  </button>
+                );
+              } else {
+                // Khách (Player 2)
+                const isP2Ready = selectedSpacesP2.length === 2;
+                return (
+                  <button
+                    disabled
+                    className={`w-full py-4 text-xs font-bold uppercase tracking-wider rounded-xl transition bg-gray-800 text-gray-500 cursor-not-allowed`}
+                  >
+                    {isP2Ready
+                      ? "Đã sẵn sàng. Đang chờ chủ phòng bắt đầu..."
+                      : "Hãy chọn đủ 2 Không Gian để sẵn sàng"}
+                  </button>
+                );
+              }
+            } else {
+              // Chế độ chơi offline / Bot
+              const canPlay = selectedSpacesP1.length === 2;
+              return (
+                <button
+                  onClick={handleStartGame}
+                  disabled={!canPlay}
+                  className={`w-full py-4 text-xs font-bold uppercase tracking-wider rounded-xl transition cursor-pointer ${
+                    canPlay
+                      ? "bg-gradient-to-r from-[#D4AF37] to-[#FF9F0A] text-black hover:scale-[1.01] active:scale-[0.99] font-extrabold shadow-lg"
+                      : "bg-gray-800 text-gray-500 cursor-not-allowed"
+                  }`}
+                >
+                  Vào Trận Quyết Đấu
+                </button>
+              );
+            }
+          })()}
         </div>
       </div>
     );
@@ -1256,7 +1413,7 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
     const def = BAI_GA_CARD_POOL[card.cardId];
     if (isFaceDown) {
       return (
-        <div className="w-[110px] h-[155px] md:w-[130px] md:h-[185px] shrink-0 rounded-lg border border-[#D4AF37]/20 bg-[#1C1C18] relative flex items-center justify-center overflow-hidden shadow-md select-none">
+        <div key={card.instanceId} className="w-[110px] h-[155px] md:w-[130px] md:h-[185px] shrink-0 rounded-lg border border-[#D4AF37]/20 bg-[#1C1C18] relative flex items-center justify-center overflow-hidden shadow-md select-none">
           <div className="absolute inset-2 border border-dashed border-[#D4AF37]/10 rounded flex items-center justify-center">
             <span className="text-[#D4AF37]/30 text-[10px] md:text-xs font-bold uppercase tracking-widest rotate-12">GÀ CHIẾN</span>
           </div>
@@ -1300,6 +1457,7 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
 
     return (
       <div
+        key={card.instanceId}
         onMouseEnter={() => setHoveredCard(card)}
         onMouseLeave={() => setHoveredCard(null)}
         onClick={() => {
@@ -1522,13 +1680,19 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
             {/* 1. KHU VỰC ĐỐI THỦ (OPPONENT REGION - TOP) */}
             <div className="p-3 md:p-4 bg-[#141412]/50 border-b border-[#D4AF37]/10 flex justify-between items-center relative z-10 shrink-0">
               <div className="flex items-center gap-2 md:gap-3">
-                <div className="w-8 h-8 md:w-10 md:h-10 rounded-full border border-orange-500/20 bg-orange-950/20 flex items-center justify-center text-base md:text-lg shadow-inner">
-                  {gameState?.mode.startsWith("BOT") ? "🤖" : "👥"}
+                <div className="w-8 h-8 md:w-10 md:h-10 rounded-full border border-orange-500/20 bg-orange-950/20 flex items-center justify-center text-base md:text-lg shadow-inner overflow-hidden">
+                  {(gameState?.mode.startsWith("BOT") && (!roomId || roomData?.playerOId === "bot")) ? (
+                    "🤖"
+                  ) : opponentProfile?.avatarUrl ? (
+                    <img src={opponentProfile.avatarUrl} alt="Opponent" className="w-full h-full object-cover" />
+                  ) : (
+                    "👥"
+                  )}
                 </div>
                 <div>
                   <div className="flex items-center gap-1.5">
                     <h3 className="font-bold text-[11px] md:text-xs text-white">
-                      {gameState?.mode.startsWith("BOT") ? `Bot ${botDifficulty === "EASY" ? "Dễ" : "Khó"}` : "Đối thủ"}
+                      {(gameState?.mode.startsWith("BOT") && (!roomId || roomData?.playerOId === "bot")) ? `Bot ${botDifficulty === "EASY" ? "Dễ" : "Khó"}` : opponentName}
                     </h3>
                     <span className="text-[8px] bg-orange-500/10 text-orange-400 px-1 rounded uppercase font-semibold">Địch</span>
                   </div>
@@ -1557,9 +1721,9 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
                   <div className="flex items-center gap-2 text-[9px] font-extrabold tracking-wider bg-[#0a0a0c]/80 px-3 py-1 rounded-full border border-white/5 uppercase">
                     <span className="text-emerald-400">RÚT BÀI ✓</span>
                     <span className="text-white/20">➔</span>
-                    <span className={activePlayerId === "player1" && gameState.players.player1.fieldChicken?.summonTurn !== gameState.turnNumber ? "text-[#FF9F0A] animate-pulse" : "text-[#10B981]"}>Chính Phase ●</span>
+                    <span className={activePlayerId === localPlayerId && p1.fieldChicken?.summonTurn !== gameState.turnNumber ? "text-[#FF9F0A] animate-pulse" : "text-[#10B981]"}>Chính Phase ●</span>
                     <span className="text-white/20">➔</span>
-                    <span className={activePlayerId === "player1" && p1Chicken && legalActions.some(a => a.type === "ATTACK") ? "text-[#FF9F0A] animate-pulse" : "text-white/30"}>Tấn Công</span>
+                    <span className={activePlayerId === localPlayerId && p1Chicken && legalActions.some(a => a.type === "ATTACK") ? "text-[#FF9F0A] animate-pulse" : "text-white/30"}>Tấn Công</span>
                   </div>
                 )}
               </div>
@@ -1645,7 +1809,7 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
                       } ${
                         combatAnim?.attackerId === "player1" && combatAnim?.stage === "DAMAGE_DEALT" ? "border-red-500 bg-red-950/20" : ""
                       } ${
-                        p2Chicken.cardId === "G16" && gameState?.players["player2"]?.guardianChickenUsed ? "opacity-60 saturate-50" : ""
+                        p2Chicken.cardId === "G16" && p2.guardianChickenUsed ? "opacity-60 saturate-50" : ""
                       }`}
                     >
                       <span className="text-[10px] md:text-xs font-extrabold text-white truncate text-center">
@@ -1680,7 +1844,7 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
                       {/* Space Modifier & Status Badges */}
                       <div className="flex gap-1 justify-center items-center py-0.5 border-t border-white/5 text-[8px] font-mono leading-none">
                         {p2Chicken.cardId === "G16" && (
-                          gameState?.players["player2"]?.guardianChickenUsed ? (
+                          p2.guardianChickenUsed ? (
                             <span title={lang === "vi" ? "Đã miễn sát thương — hiệu ứng chỉ sử dụng 1 lần mỗi ván." : "Damage prevented — effect usable once per match."} className="cursor-help text-rose-400 bg-rose-950/40 px-1 rounded border border-rose-500/20 font-bold uppercase">
                               🛡️ {lang === "vi" ? "ĐÃ SỬ DỤNG" : "USED"}
                             </span>
@@ -1775,10 +1939,12 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
                   </div>
 
                   <div className="text-[9px] md:text-xs font-bold uppercase tracking-widest animate-pulse px-2 py-0.5 rounded bg-[#141412]">
-                    {activePlayerId === "player1" ? (
+                    {activePlayerId === localPlayerId ? (
                       <span className="text-emerald-400">Lượt bạn</span>
                     ) : (
-                      <span className="text-orange-400">Lượt Bot</span>
+                      <span className="text-orange-400">
+                        {(gameState?.mode.startsWith("BOT") && (!roomId || roomData?.playerOId === "bot")) ? "Lượt Bot" : "Lượt đối thủ"}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -1788,7 +1954,7 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
               </div>
 
               {/* BẢNG DỰ BÁO CHIẾN ĐẤU (ATTACK PREVIEW WIDGET) */}
-              {activePlayerId === "player1" && p1Chicken && (
+              {activePlayerId === localPlayerId && p1Chicken && (
                 <div className="w-full max-w-[280px] md:max-w-md p-2 rounded-xl border border-[#D4AF37]/20 bg-[#1C1C18]/80 text-[9px] md:text-[10px] font-mono leading-relaxed shadow-lg relative shrink-0">
                   <div className="font-extrabold text-white text-center border-b border-[#D4AF37]/10 pb-1 mb-1">
                     🎯 DỰ BÁO KẾT QUẢ GIAO CHIẾN
@@ -1863,7 +2029,7 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
                       } ${
                         combatAnim?.attackerId === "player2" && combatAnim?.stage === "COUNTER_DAMAGE" ? "border-red-500 bg-red-950/20" : ""
                       } ${
-                        p1Chicken.cardId === "G16" && gameState?.players["player1"]?.guardianChickenUsed ? "opacity-60 saturate-50" : ""
+                        p1Chicken.cardId === "G16" && p1.guardianChickenUsed ? "opacity-60 saturate-50" : ""
                       }`}
                     >
                       <span className="text-[10px] md:text-xs font-extrabold text-white truncate text-center">
@@ -1898,7 +2064,7 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
                       {/* Space Modifier & Status Badges */}
                       <div className="flex gap-1 justify-center items-center py-0.5 border-t border-white/5 text-[8px] font-mono leading-none">
                         {p1Chicken.cardId === "G16" && (
-                          gameState?.players["player1"]?.guardianChickenUsed ? (
+                          p1.guardianChickenUsed ? (
                             <span title={lang === "vi" ? "Đã miễn sát thương — hiệu ứng chỉ sử dụng 1 lần mỗi ván." : "Damage prevented — effect usable once per match."} className="cursor-help text-rose-400 bg-rose-950/40 px-1 rounded border border-rose-500/20 font-bold uppercase">
                               🛡️ {lang === "vi" ? "ĐÃ SỬ DỤNG" : "USED"}
                             </span>
@@ -1982,12 +2148,18 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
             {/* 3. KHU VỰC BẢN THÂN (PLAYER REGION - BOTTOM) */}
             <div className="p-3 bg-[#141412]/60 border-t border-[#D4AF37]/10 flex justify-between items-center relative z-10 shrink-0">
               <div className="flex items-center gap-2 md:gap-3">
-                <div className="w-8 h-8 md:w-10 md:h-10 rounded-full border border-emerald-500/20 bg-emerald-950/20 flex items-center justify-center text-base md:text-lg shadow-inner">
-                  😎
+                <div className="w-8 h-8 md:w-10 md:h-10 rounded-full border border-emerald-500/20 bg-emerald-950/20 flex items-center justify-center text-base md:text-lg shadow-inner overflow-hidden">
+                  {userProfile?.avatarUrl ? (
+                    <img src={userProfile.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                  ) : (
+                    "😎"
+                  )}
                 </div>
                 <div>
                   <div className="flex items-center gap-1.5">
-                    <h3 className="font-bold text-[11px] md:text-xs text-white">Bạn</h3>
+                    <h3 className="font-bold text-[11px] md:text-xs text-white">
+                      {userProfile?.username || "Bạn"}
+                    </h3>
                     <span className="text-[8px] bg-emerald-500/10 text-emerald-400 px-1 rounded uppercase font-semibold">Ta</span>
                   </div>
                   <div className="flex items-center gap-1 text-[11px] md:text-xs font-mono mt-0.5">
@@ -2028,7 +2200,7 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
                   <div>🪦 Mộ: {p1.graveyard.length}</div>
                 </div>
 
-                {activePlayerId === "player1" ? (
+                {activePlayerId === localPlayerId ? (
                   <div className="flex gap-2">
                     {p1Chicken && legalActions.some((a) => a.type === "ATTACK") && (
                       <button
@@ -2064,7 +2236,7 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
               
               {/* Scroll ngang chứa bài */}
               <div className="flex-1 flex gap-2 md:gap-3 overflow-x-auto py-2 scroll-smooth">
-                {p1.hand.map((card) => renderCardItem(card, activePlayerId === "player1"))}
+                {p1.hand.map((card) => renderCardItem(card, activePlayerId === localPlayerId))}
               </div>
             </div>
           </div>
@@ -2153,7 +2325,7 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
 
       {/* MOBILE ACTION FLOATING BAR (CHỈ HIỂN THỊ DÀNH CHO MOBILE <= 700PX KHI ĐẾN LƯỢT) */}
       <div className="sm:hidden fixed bottom-[165px] right-4 z-20 flex flex-col gap-2">
-        {activePlayerId === "player1" && p1Chicken && legalActions.some((a) => a.type === "ATTACK") && (
+        {activePlayerId === localPlayerId && p1Chicken && legalActions.some((a) => a.type === "ATTACK") && (
           <button
             onClick={() => handleExecuteAction(localPlayerId, { type: "ATTACK" })}
             className="w-10 h-10 rounded-full bg-red-600 flex items-center justify-center text-white shadow-lg active:scale-90 border border-red-500/50 cursor-pointer"
@@ -2162,7 +2334,7 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
             <Swords className="w-5 h-5" />
           </button>
         )}
-        {activePlayerId === "player1" && (
+        {activePlayerId === localPlayerId && (
           <button
             onClick={() => handleExecuteAction(localPlayerId, { type: "END_TURN" })}
             className="w-10 h-10 rounded-full bg-[#D4AF37] flex items-center justify-center text-black shadow-lg active:scale-90 border border-[#D4AF37]/50 font-bold text-xs cursor-pointer"
@@ -2186,7 +2358,7 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
         const isEquipEquipable = legalActions.some((act) => act.instanceId === explainCard.instanceId && act.type === "EQUIP_EQUIPMENT");
         const isTrapSettable = legalActions.some((act) => act.instanceId === explainCard.instanceId && act.type === "SET_TRAP");
 
-        const isInteractable = activePlayerId === "player1" && (isSummonable || isSpellPlayable || isWeaponEquipable || isEquipEquipable || isTrapSettable);
+        const isInteractable = activePlayerId === localPlayerId && (isSummonable || isSpellPlayable || isWeaponEquipable || isEquipEquipable || isTrapSettable);
 
         return (
           <div className="fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center z-50 p-4">
@@ -2470,10 +2642,7 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
                 Tiếp tục đấu
               </button>
               <button
-                onClick={() => {
-                  setShowExitConfirm(false);
-                  onBack();
-                }}
+                onClick={handleExitRoom}
                 className="flex-1 py-2.5 text-xs font-black uppercase bg-red-600 hover:bg-red-500 text-white rounded-lg transition shadow-md shadow-red-600/10 cursor-pointer"
               >
                 Rời Trận

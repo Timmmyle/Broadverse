@@ -123,6 +123,7 @@ export async function POST(req: Request) {
       // Cập nhật Elo cho game tương ứng
       const isGomoku = room.gameType === "CARO";
       const isBattleship = room.gameType === "BATTLESHIP";
+      const isBaiGa = room.gameType === "BAI_GA";
       
       let winnerElo = 1000;
       let loserElo = 1000;
@@ -146,6 +147,13 @@ export async function POST(req: Request) {
         tierField = "rankTierBattleship";
         divisionField = "rankDivisionBattleship";
         pointsField = "rankPointsBattleship";
+      } else if (isBaiGa) {
+        winnerElo = winner.eloBaiGa;
+        loserElo = loser.eloBaiGa;
+        eloField = "eloBaiGa";
+        tierField = "rankTierBaiGa";
+        divisionField = "rankDivisionBaiGa";
+        pointsField = "rankPointsBaiGa";
       } else {
         winnerElo = winner.eloTicTacToe;
         loserElo = loser.eloTicTacToe;

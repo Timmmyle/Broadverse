@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useEffect, useState, Suspense } from "react";
+import React, { useEffect, useState, useRef, Suspense } from "react";
 import { useAuth } from "@/components/providers/AuthProvider";
-import LoginScreen from "@/components/LoginScreen";
 import Dashboard from "@/components/Dashboard";
 import GameRoomView from "@/components/GameRoomView";
 import { useSearchParams } from "next/navigation";
@@ -11,25 +10,83 @@ import { useAlert } from "@/components/providers/AlertProvider";
 
 interface InteractiveGameAppProps {
   gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF" | "BAI_GA";
+  onExit?: () => void;
 }
 
-function InteractiveGameAppContent({ gameType }: InteractiveGameAppProps) {
-  const { profile, loading } = useAuth();
+function InteractiveGameAppContent({ gameType, onExit }: InteractiveGameAppProps) {
+  const { profile, loading, loginGuest } = useAuth();
   const { showAlert } = useAlert();
   const searchParams = useSearchParams();
 
-  // Trạng thái màn hình hiện tại: "LOBBY" (Dashboard) hoặc "GAME" (Bàn cờ)
-  const [screen, setScreen] = useState<"LOBBY" | "GAME">("LOBBY");
+  const [loggingInGuest, setLoggingInGuest] = useState(false);
+  const [guestLoginError, setGuestLoginError] = useState("");
+  const guestLoginAttemptedRef = useRef(false);
+
+  const roomIdFromUrl = searchParams.get("joinRoom");
+
+  // Trạng thái màn hình: Khởi tạo trực tiếp vào phòng chơi GAME thay vì dừng ở LOBBY
+  const [screen, setScreen] = useState<"LOBBY" | "GAME">("GAME");
   const [gameConfig, setGameConfig] = useState<{
     gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF" | "BAI_GA";
     mode: "BOT" | "FRIEND" | "RANDOM";
     details: any;
-  } | null>(null);
+  } | null>({
+    gameType,
+    mode: roomIdFromUrl ? "FRIEND" : "BOT",
+    details: roomIdFromUrl
+      ? { roomId: roomIdFromUrl, isCreator: false }
+      : (gameType === "WEREWOLF" ? {} : { difficulty: "EASY" }),
+  });
 
   const [joiningRoom, setJoiningRoom] = useState(false);
   const [restoringMatch, setRestoringMatch] = useState(false);
 
-  // 1. Kiểm tra tham số joinRoom trong URL để tự động vào phòng cờ của bạn bè
+  // 1. Tự động kích hoạt chế độ Khách (Guest) nếu user chưa đăng nhập
+  useEffect(() => {
+    if (!loading && !profile && !loggingInGuest && !guestLoginAttemptedRef.current) {
+      guestLoginAttemptedRef.current = true;
+      setLoggingInGuest(true);
+      setGuestLoginError("");
+
+      loginGuest()
+        .catch((err) => {
+          console.error("Lỗi tự động tạo tài khoản khách:", err);
+          setGuestLoginError("Không thể kết nối tài khoản khách. Vui lòng bấm thử lại!");
+        })
+        .finally(() => {
+          setLoggingInGuest(false);
+        });
+    }
+  }, [loading, profile, loggingInGuest, loginGuest]);
+
+  // 2. Tự động tạo phòng Bầu Cua nếu cần (vì Bầu Cua sử dụng server room state)
+  useEffect(() => {
+    if (loading || !profile || roomIdFromUrl || gameType !== "BAU_CUA") return;
+
+    const createBauCuaRoom = async () => {
+      try {
+        const res = await fetch("/api/match/create-friend", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ gameType: "BAU_CUA", wager: 0 }),
+        });
+        if (res.ok) {
+          const room = await res.json();
+          setGameConfig({
+            gameType: "BAU_CUA",
+            mode: "FRIEND",
+            details: { roomId: room.id, isCreator: true },
+          });
+        }
+      } catch (err) {
+        console.error("Lỗi tự tạo phòng Bầu Cua:", err);
+      }
+    };
+
+    createBauCuaRoom();
+  }, [loading, profile, roomIdFromUrl, gameType]);
+
+  // 3. Kiểm tra tham số joinRoom trong URL để tự động vào phòng cờ của bạn bè
   useEffect(() => {
     if (loading || !profile) return;
 
@@ -74,7 +131,7 @@ function InteractiveGameAppContent({ gameType }: InteractiveGameAppProps) {
     }
   }, [profile, loading, searchParams, joiningRoom, showAlert]);
 
-  // 2. Tự động phục hồi trận đấu đang diễn ra khi người dùng tải lại trang (F5)
+  // 4. Tự động phục hồi trận đấu đang diễn ra khi người dùng tải lại trang (F5)
   useEffect(() => {
     if (loading || !profile || searchParams.get("joinRoom")) return;
 
@@ -86,9 +143,12 @@ function InteractiveGameAppContent({ gameType }: InteractiveGameAppProps) {
           const data = await res.json();
           if (data.room) {
             // Khôi phục phòng đấu đang PLAYING
+            const restoredMode = data.room.gameType === "BAI_GA"
+              ? "FRIEND"
+              : (data.room.wager > 0 ? "FRIEND" : "RANDOM");
             setGameConfig({
               gameType: data.room.gameType as any,
-              mode: data.room.wager > 0 ? "FRIEND" : "RANDOM",
+              mode: restoredMode as any,
               details: { roomId: data.room.id },
             });
             setScreen("GAME");
@@ -104,8 +164,8 @@ function InteractiveGameAppContent({ gameType }: InteractiveGameAppProps) {
     checkActiveMatch();
   }, [profile, loading, searchParams]);
 
-  // 1. Tải phiên đăng nhập ban đầu
-  if (loading) {
+  // 5. Hiển thị màn hình chờ khi đang nạp phiên hoặc đang kích hoạt tài khoản Khách
+  if (loading || loggingInGuest || (!profile && !guestLoginError)) {
     return (
       <div className="min-h-screen w-full flex flex-col items-center justify-center bg-[#0a0a0c] relative overflow-hidden select-none">
         <div className="absolute inset-0 bg-[linear-gradient(to_right,#1c1c18_1px,transparent_1px),linear-gradient(to_bottom,#1c1c18_1px,transparent_1px)] bg-[size:4rem_4rem] opacity-5 pointer-events-none"></div>
@@ -123,7 +183,7 @@ function InteractiveGameAppContent({ gameType }: InteractiveGameAppProps) {
             </h2>
             <div className="flex items-center justify-center gap-1.5 text-[12px] text-[#FF9F0A] uppercase font-mono tracking-widest animate-pulse">
               <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-              <span>Đang vào phòng chờ...</span>
+              <span>Đang kết nối tài khoản khách & vào phòng chơi...</span>
             </div>
           </div>
 
@@ -146,9 +206,35 @@ function InteractiveGameAppContent({ gameType }: InteractiveGameAppProps) {
     );
   }
 
-  // Nếu chưa đăng nhập, hiển thị màn hình đăng nhập
+  // Nếu tạo tài khoản khách gặp lỗi và không có profile
   if (!profile) {
-    return <LoginScreen />;
+    return (
+      <div className="min-h-screen w-full flex flex-col items-center justify-center bg-[#0a0a0c] text-white p-4">
+        <div className="pixel-box p-6 max-w-sm w-full bg-[#1C1C18] border border-rose-500/40 text-center space-y-4">
+          <p className="text-sm text-rose-300 font-bold">{guestLoginError || "Chưa thể kết nối tài khoản khách"}</p>
+          <div className="flex flex-col gap-2">
+            <button
+              onClick={() => {
+                guestLoginAttemptedRef.current = false;
+                setLoggingInGuest(true);
+                loginGuest().finally(() => setLoggingInGuest(false));
+              }}
+              className="pixel-btn pixel-btn-yellow w-full py-3 text-xs font-bold"
+            >
+              Thử lại
+            </button>
+            {onExit && (
+              <button
+                onClick={onExit}
+                className="pixel-btn pixel-btn-gray w-full py-2.5 text-xs font-semibold"
+              >
+                Quay lại trang game
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
   }
 
   // Vào phòng game
@@ -161,11 +247,15 @@ function InteractiveGameAppContent({ gameType }: InteractiveGameAppProps) {
     setScreen("GAME");
   };
 
-  // Quay lại sảnh chính
+  // Quay lại sảnh chính hoặc đóng chế độ chơi
   const handleBackToLobby = () => {
     localStorage.setItem("game_played", "true");
-    setScreen("LOBBY");
-    setGameConfig(null);
+    if (onExit) {
+      onExit();
+    } else {
+      setScreen("LOBBY");
+      setGameConfig(null);
+    }
   };
 
   return (
@@ -186,7 +276,7 @@ function InteractiveGameAppContent({ gameType }: InteractiveGameAppProps) {
   );
 }
 
-export default function InteractiveGameApp({ gameType }: InteractiveGameAppProps) {
+export default function InteractiveGameApp(props: InteractiveGameAppProps) {
   return (
     <Suspense fallback={
       <div className="min-h-screen w-full flex flex-col items-center justify-center bg-[#0a0a0c] scanlines">
@@ -196,7 +286,7 @@ export default function InteractiveGameApp({ gameType }: InteractiveGameAppProps
         </h2>
       </div>
     }>
-      <InteractiveGameAppContent gameType={gameType} />
+      <InteractiveGameAppContent {...props} />
     </Suspense>
   );
 }

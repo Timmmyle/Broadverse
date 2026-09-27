@@ -82,9 +82,12 @@ function HomeContent() {
           const data = await res.json();
           if (data.room) {
             // Khôi phục phòng đấu đang PLAYING
+            const restoredMode = data.room.gameType === "BAI_GA"
+              ? "FRIEND"
+              : (data.room.wager > 0 ? "FRIEND" : "RANDOM");
             setGameConfig({
               gameType: data.room.gameType as any,
-              mode: data.room.wager > 0 ? "FRIEND" : "RANDOM",
+              mode: restoredMode as any,
               details: { roomId: data.room.id },
             });
             setScreen("GAME");

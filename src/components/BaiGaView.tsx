@@ -23,6 +23,7 @@ import {
   CardType,
   getEffectiveStats
 } from "@/lib/baiGaEngine";
+import BaiGaCard from "@/components/BaiGaCard";
 import {
   Sword,
   Shield,
@@ -266,6 +267,8 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
   // --- MỚI: CHẾ ĐỘ GIẢI THÍCH & BANNER THÔNG BÁO ---
   const [explainMode, setExplainMode] = useState(false);
   const [explainCard, setExplainCard] = useState<CardRuntimeState | null>(null);
+  const [showCardGalleryModal, setShowCardGalleryModal] = useState(false);
+  const [galleryCategory, setGalleryCategory] = useState<string>("ALL");
   const [middleBanner, setMiddleBanner] = useState<{
     title: string;
     subtitle: string;
@@ -1039,73 +1042,75 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
         </div>
 
         {/* Bố cục Responsive Grid: 1 cột trên Mobile, 2 cột trên Tablet/Desktop */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4 items-start text-[10px] md:text-xs">
-          
-          {/* CỘT TRÁI: THÔNG TIN CƠ BẢN */}
-          <div className="space-y-3">
-            {isChicken && (
-              <div className="grid grid-cols-2 gap-1.5 bg-[#0a0a0c]/60 p-1.5 rounded border border-white/5 font-mono">
+        <div className="flex flex-col sm:flex-row gap-4 items-center sm:items-start">
+          <BaiGaCard card={def} size="md" className="hidden sm:flex shrink-0 shadow-xl" />
+
+          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4 items-start text-[10px] md:text-xs">
+            {/* CỘT TRÁI: THÔNG TIN CƠ BẢN */}
+            <div className="space-y-3">
+              {isChicken && (
+                <div className="grid grid-cols-2 gap-1.5 bg-[#0a0a0c]/60 p-1.5 rounded border border-white/5 font-mono">
+                  <div>
+                    <span className="text-white/40">⚔️ Công:</span> <span className="text-[#FF9F0A] font-bold">{def.damage}</span>
+                    {effStats && effStats.damage !== def.damage && (
+                      <span className="text-emerald-400 font-bold ml-0.5">➔ {effStats.damage}</span>
+                    )}
+                  </div>
+                  <div>
+                    <span className="text-white/40">❤️ HP:</span> <span className="text-emerald-400 font-bold">{def.maxHp}</span>
+                    {effStats && effStats.maxHp !== def.maxHp && (
+                      <span className="text-emerald-400 font-bold ml-0.5">➔ {effStats.maxHp}</span>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2">
                 <div>
-                  <span className="text-white/40">⚔️ Công:</span> <span className="text-[#FF9F0A] font-bold">{def.damage}</span>
-                  {effStats && effStats.damage !== def.damage && (
-                    <span className="text-emerald-400 font-bold ml-0.5">➔ {effStats.damage}</span>
-                  )}
+                  <span className="text-white/40 block font-semibold text-[8px] uppercase tracking-wider mb-0.5">Mô tả:</span>
+                  <p className="text-[#F3E5AB]/90 italic leading-snug">{def.description}</p>
                 </div>
                 <div>
-                  <span className="text-white/40">❤️ HP:</span> <span className="text-emerald-400 font-bold">{def.maxHp}</span>
-                  {effStats && effStats.maxHp !== def.maxHp && (
-                    <span className="text-emerald-400 font-bold ml-0.5">➔ {effStats.maxHp}</span>
-                  )}
+                  <span className="text-cyan-400 block font-semibold text-[8px] uppercase tracking-wider mb-0.5">Hiệu ứng cốt lõi:</span>
+                  <p className="text-[#F3E5AB] leading-snug font-medium text-cyan-300 bg-[#0a0a0c]/40 p-1.5 rounded border border-cyan-500/10">{def.effectText}</p>
                 </div>
-              </div>
-            )}
-
-            <div className="space-y-2">
-              <div>
-                <span className="text-white/40 block font-semibold text-[8px] uppercase tracking-wider mb-0.5">Mô tả:</span>
-                <p className="text-[#F3E5AB]/90 italic leading-snug">{def.description}</p>
-              </div>
-              <div>
-                <span className="text-cyan-400 block font-semibold text-[8px] uppercase tracking-wider mb-0.5">Hiệu ứng cốt lõi:</span>
-                <p className="text-[#F3E5AB] leading-snug font-medium text-cyan-300 bg-[#0a0a0c]/40 p-1.5 rounded border border-cyan-500/10">{def.effectText}</p>
-              </div>
-            </div>
-          </div>
-
-          {/* CỘT PHẢI: ĐIỀU KIỆN & THUỘC TÍNH KHÔNG GIAN */}
-          <div className="space-y-3">
-            <div className="space-y-2">
-              <div>
-                <span className="text-white/40 block font-semibold text-[8px] uppercase tracking-wider mb-0.5">Điều kiện kích hoạt:</span>
-                <p className="text-[#F3E5AB]/75 leading-snug">{def.condition}</p>
-              </div>
-              <div>
-                <span className="text-white/40 block font-semibold text-[8px] uppercase tracking-wider mb-0.5">Cách thức sử dụng:</span>
-                <p className="text-[#F3E5AB]/75 leading-snug">{def.usageText}</p>
               </div>
             </div>
 
-            {isChicken && (
-              <div className="border-t border-white/5 pt-2 space-y-1">
-                <span className="text-white/40 block font-semibold text-[8px] uppercase tracking-wider">Ảnh hưởng theo không gian đấu:</span>
-                <div className="space-y-0.5 text-[9px] font-mono leading-relaxed bg-[#0a0a0c]/50 p-1.5 rounded border border-white/5">
-                  <div className="flex justify-between border-b border-white/5 pb-0.5">
-                    <span>🌳 Đồng Cỏ:</span>
-                    <span className="text-white/80">{getSpaceStatsText("GRASSLAND")}</span>
-                  </div>
-                  <div className="flex justify-between border-b border-white/5 py-0.5">
-                    <span>🕳️ Hầm Ngục:</span>
-                    <span className="text-white/80">{getSpaceStatsText("DUNGEON")}</span>
-                  </div>
-                  <div className="flex justify-between pt-0.5">
-                    <span>☁️ Thiên Đường:</span>
-                    <span className="text-white/80">{getSpaceStatsText("HEAVEN")}</span>
-                  </div>
+            {/* CỘT PHẢI: ĐIỀU KIỆN & THUỘC TÍNH KHÔNG GIAN */}
+            <div className="space-y-3">
+              <div className="space-y-2">
+                <div>
+                  <span className="text-white/40 block font-semibold text-[8px] uppercase tracking-wider mb-0.5">Điều kiện kích hoạt:</span>
+                  <p className="text-[#F3E5AB]/75 leading-snug">{def.condition}</p>
+                </div>
+                <div>
+                  <span className="text-white/40 block font-semibold text-[8px] uppercase tracking-wider mb-0.5">Cách thức sử dụng:</span>
+                  <p className="text-[#F3E5AB]/75 leading-snug">{def.usageText}</p>
                 </div>
               </div>
-            )}
-          </div>
 
+              {isChicken && (
+                <div className="border-t border-white/5 pt-2 space-y-1">
+                  <span className="text-white/40 block font-semibold text-[8px] uppercase tracking-wider">Ảnh hưởng theo không gian đấu:</span>
+                  <div className="space-y-0.5 text-[9px] font-mono leading-relaxed bg-[#0a0a0c]/50 p-1.5 rounded border border-white/5">
+                    <div className="flex justify-between border-b border-white/5 pb-0.5">
+                      <span>🌳 Đồng Cỏ:</span>
+                      <span className="text-white/80">{getSpaceStatsText("GRASSLAND")}</span>
+                    </div>
+                    <div className="flex justify-between border-b border-white/5 py-0.5">
+                      <span>🕳️ Hầm Ngục:</span>
+                      <span className="text-white/80">{getSpaceStatsText("DUNGEON")}</span>
+                    </div>
+                    <div className="flex justify-between pt-0.5">
+                      <span>☁️ Thiên Đường:</span>
+                      <span className="text-white/80">{getSpaceStatsText("HEAVEN")}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -1597,6 +1602,15 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
 
         {/* Chế độ giải thích và Nhật ký */}
         <div className="flex items-center gap-2">
+          {/* NÚT XEM TOÀN BỘ THẺ BÀI */}
+          <button
+            onClick={() => setShowCardGalleryModal(true)}
+            className="flex items-center gap-1 px-2.5 py-1 text-xs border border-[#D4AF37]/25 rounded bg-[#1C1C18] text-[#D4AF37] hover:bg-[#232319] hover:border-[#D4AF37]/50 transition cursor-pointer font-bold shadow-sm"
+            title="Xem toàn bộ các thẻ bài Gà Chiến (TCG Deck Gallery)"
+          >
+            🎴 BỘ BÀI
+          </button>
+
           {/* NÚT THIẾT LẬP EXPLAIN MODE */}
           <button
             onClick={() => setExplainMode(!explainMode)}
@@ -2646,6 +2660,115 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
                 className="flex-1 py-2.5 text-xs font-black uppercase bg-red-600 hover:bg-red-500 text-white rounded-lg transition shadow-md shadow-red-600/10 cursor-pointer"
               >
                 Rời Trận
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL XEM BỘ BÀI IN-GAME (CARD GALLERY MODAL) */}
+      {showCardGalleryModal && (
+        <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center z-50 p-3 md:p-6">
+          <div className="bg-[#1C1C18] border border-[#D4AF37]/35 rounded-2xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
+            {/* Header Modal */}
+            <div className="p-4 border-b border-[#D4AF37]/20 flex items-center justify-between bg-[#141412]">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">🎴</span>
+                <div>
+                  <h3 className="text-sm md:text-base font-black uppercase text-white tracking-wider flex items-center gap-2">
+                    BỘ BÀI CHIẾN THUẬT GÀ CHIẾN
+                  </h3>
+                  <span className="text-[10px] text-red-400 font-mono flex items-center gap-1">
+                    🔒 Đã ẩn thẻ Gà Hộ Mệnh (Kháng toàn sát thương trong 1 vòng)
+                  </span>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setShowCardGalleryModal(false)}
+                className="w-8 h-8 rounded-lg bg-[#1C1C18] hover:bg-[#232319] border border-white/10 text-white/60 hover:text-white flex items-center justify-center text-sm transition cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Filter Tabs */}
+            <div className="px-4 py-2 border-b border-white/5 bg-[#181814] flex gap-1.5 overflow-x-auto scrollbar-none text-xs">
+              {[
+                { id: "ALL", label: "Tất cả", icon: "🎴" },
+                { id: "CHICKEN", label: "Gà Chiến", icon: "🐓" },
+                { id: "SPELL", label: "Phép Thuật", icon: "✨" },
+                { id: "WEAPON", label: "Vũ Khí", icon: "🔪" },
+                { id: "EQUIPMENT", label: "Trang Bị", icon: "🛡️" },
+                { id: "TRAP", label: "Bẫy Úp", icon: "🪤" },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setGalleryCategory(tab.id)}
+                  className={`px-3 py-1 rounded-md text-[11px] font-semibold transition shrink-0 cursor-pointer flex items-center gap-1 ${
+                    galleryCategory === tab.id
+                      ? "bg-[#D4AF37] text-black shadow-sm"
+                      : "bg-[#141412] text-[#F3E5AB]/70 hover:text-white border border-white/5"
+                  }`}
+                >
+                  <span>{tab.icon}</span>
+                  <span>{tab.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {/* Cards Grid */}
+            <div className="flex-1 overflow-y-auto p-4 scrollbar-thin">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                {Object.entries(BAI_GA_CARD_POOL)
+                  .filter(([id, def]) => {
+                    // ẨN G16: Thẻ Gà có khả năng loại bỏ mọi sát thương trong 1 vòng/đòn
+                    if (id === "G16") return false;
+                    if (galleryCategory === "ALL") return true;
+                    return def.type === galleryCategory;
+                  })
+                  .map(([cardId, cardDef]) => (
+                    <BaiGaCard
+                      key={cardId}
+                      card={cardDef}
+                      size="sm"
+                      onClick={() => {
+                        // Mở chi tiết lá bài thông qua Explain Card
+                        setExplainCard({
+                          instanceId: "preview_" + cardId,
+                          cardId: cardId,
+                          ownerId: localPlayerId,
+                          zone: "HAND",
+                          currentDamage: cardDef.damage,
+                          currentHp: cardDef.maxHp,
+                          maxHp: cardDef.maxHp,
+                          attackCountThisTurn: 0,
+                          hasAttackedThisTurn: false,
+                          weapon: null,
+                          equipment: [],
+                          temporaryDamageBonus: 0,
+                          temporaryDamageReduction: 0,
+                          activeEffects: [],
+                          disabledEffects: [],
+                          summonTurn: 0,
+                          lastAttackTurn: 0,
+                        });
+                        setShowCardGalleryModal(false);
+                      }}
+                      className="w-full h-auto aspect-[3/4.4]"
+                    />
+                  ))}
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="p-3 border-t border-white/10 bg-[#141412] flex items-center justify-between text-xs text-white/50">
+              <span className="text-[11px] font-mono">Bấm vào bất kỳ thẻ bài nào để xem hiệu ứng chi tiết.</span>
+              <button
+                onClick={() => setShowCardGalleryModal(false)}
+                className="px-4 py-1.5 bg-[#D4AF37] hover:bg-[#C49F27] text-black font-bold rounded-lg text-xs transition cursor-pointer"
+              >
+                Đóng Thư Viện
               </button>
             </div>
           </div>

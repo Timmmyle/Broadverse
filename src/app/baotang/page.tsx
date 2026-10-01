@@ -1,413 +1,438 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import LoginScreen from "@/components/LoginScreen";
-import { BAI_GA_CARD_POOL } from "@/lib/baiGaEngine";
+import { BAI_GA_CARD_POOL, CardType, SpaceType } from "@/lib/baiGaEngine";
+import BaiGaCard, { TYPE_INFO, SPACE_INFO } from "@/components/BaiGaCard";
 import { useLanguage } from "@/lib/i18n";
 import { useRouter } from "next/navigation";
 import { 
   ChevronLeft, 
   RefreshCw, 
-  Sparkles 
+  Sparkles, 
+  Search, 
+  EyeOff, 
+  ShieldCheck, 
+  Sword, 
+  Heart,
+  Layers,
+  Filter
 } from "lucide-react";
+
+// Thẻ bài bị ẩn theo yêu cầu:
+// G16 - Gà Hộ Mệnh (Thiên Đường / Adaptive): "1 lần mỗi trận → chặn hoàn toàn 1 đòn (loại bỏ mọi sát thương trong 1 vòng)"
+const HIDDEN_CARD_IDS = new Set(["G16"]);
 
 export default function BaoTangPage() {
   const { profile, loading } = useAuth();
   const { lang } = useLanguage();
   const router = useRouter();
 
-  // Thư viện bộ lọc & lá bài được chọn
+  // Search & Filters
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedTypeFilter, setSelectedTypeFilter] = useState<"ALL" | CardType>("ALL");
+  const [selectedSpaceFilter, setSelectedSpaceFilter] = useState<"ALL" | SpaceType>("ALL");
   const [selectedDeckCardId, setSelectedDeckCardId] = useState<string | null>("G01");
-  const [deckFilter, setDeckFilter] = useState<"ALL" | "CHICKEN" | "SPELL" | "WEAPON" | "EQUIPMENT" | "TRAP">("ALL");
 
-  // 1. Tải phiên đăng nhập ban đầu
+  // Lọc danh sách bài: TUYỆT ĐỐI LOẠI BỎ THẺ G16 (GÀ HỘ MỆNH)
+  const visibleCards = useMemo(() => {
+    return Object.entries(BAI_GA_CARD_POOL).filter(([id, def]) => {
+      // Ẩn lá bài có khả năng loại bỏ mọi sát thương trong 1 vòng/đòn
+      if (HIDDEN_CARD_IDS.has(id)) return false;
+
+      // Lọc theo loại thẻ
+      if (selectedTypeFilter !== "ALL" && def.type !== selectedTypeFilter) {
+        return false;
+      }
+
+      // Lọc theo không gian
+      if (selectedSpaceFilter !== "ALL" && def.space !== selectedSpaceFilter && def.space !== "ALL") {
+        return false;
+      }
+
+      // Tìm kiếm từ khóa (tên hoặc mô tả hiệu ứng)
+      if (searchQuery.trim()) {
+        const query = searchQuery.toLowerCase().trim();
+        const matchName = def.name.toLowerCase().includes(query);
+        const matchId = def.cardId.toLowerCase().includes(query);
+        const matchEffect = def.effectText.toLowerCase().includes(query) || def.special.toLowerCase().includes(query);
+        if (!matchName && !matchId && !matchEffect) return false;
+      }
+
+      return true;
+    });
+  }, [selectedTypeFilter, selectedSpaceFilter, searchQuery]);
+
+  // Nhóm các thẻ theo danh mục hiển thị
+  const groupedSections = useMemo(() => {
+    const list = visibleCards;
+    return [
+      {
+        id: "GRASSLAND",
+        title: lang === "vi" ? "🌳 Gà Đồng Cỏ (Grassland)" : "🌳 Grassland Chickens",
+        cards: list.filter(([_, def]) => def.type === "CHICKEN" && def.space === "GRASSLAND"),
+      },
+      {
+        id: "DUNGEON",
+        title: lang === "vi" ? "🕳️ Gà Hầm Ngục (Dungeon)" : "🕳️ Dungeon Chickens",
+        cards: list.filter(([_, def]) => def.type === "CHICKEN" && def.space === "DUNGEON"),
+      },
+      {
+        id: "HEAVEN",
+        title: lang === "vi" ? "☁️ Gà Thiên Đường (Heaven)" : "☁️ Heaven Chickens",
+        cards: list.filter(([_, def]) => def.type === "CHICKEN" && def.space === "HEAVEN"),
+      },
+      {
+        id: "ALL_CHICKEN",
+        title: lang === "vi" ? "🧭 Gà Lang Thang (Đa Không Gian)" : "🧭 Wandering Chickens",
+        cards: list.filter(([_, def]) => def.type === "CHICKEN" && def.space === "ALL"),
+      },
+      {
+        id: "SPELL",
+        title: lang === "vi" ? "✨ Bài Phép Thuật (Spell Magic)" : "✨ Spell Cards",
+        cards: list.filter(([_, def]) => def.type === "SPELL"),
+      },
+      {
+        id: "WEAPON",
+        title: lang === "vi" ? "🔪 Vũ Khí Tấn Công (Weapons)" : "🔪 Weapons",
+        cards: list.filter(([_, def]) => def.type === "WEAPON"),
+      },
+      {
+        id: "EQUIPMENT",
+        title: lang === "vi" ? "🛡️ Trang Bị Phòng Ngự (Equipment)" : "🛡️ Equipment",
+        cards: list.filter(([_, def]) => def.type === "EQUIPMENT"),
+      },
+      {
+        id: "TRAP",
+        title: lang === "vi" ? "🪤 Bẫy Chiến Thuật (Traps)" : "🪤 Strategy Traps",
+        cards: list.filter(([_, def]) => def.type === "TRAP"),
+      },
+    ].filter((s) => s.cards.length > 0);
+  }, [visibleCards, lang]);
+
+  // Đảm bảo thẻ đang chọn hợp lệ và không nằm trong danh sách ẩn
+  const currentCard = useMemo(() => {
+    if (!selectedDeckCardId || HIDDEN_CARD_IDS.has(selectedDeckCardId)) {
+      return visibleCards[0] ? BAI_GA_CARD_POOL[visibleCards[0][0]] : null;
+    }
+    return BAI_GA_CARD_POOL[selectedDeckCardId] || null;
+  }, [selectedDeckCardId, visibleCards]);
+
   if (loading) {
     return (
       <div className="min-h-screen w-full flex flex-col items-center justify-center bg-[#0a0a0c] relative overflow-hidden select-none">
-        {/* Neon grid background */}
-        <div className="absolute inset-0 bg-[linear-gradient(to_right,#1c1c18_1px,transparent_1px),linear-gradient(to_bottom,#1c1c18_1px,transparent_1px)] bg-[size:4rem_4rem] opacity-5 pointer-events-none"></div>
-        <div className="absolute w-[250px] h-[250px] rounded-full bg-[#FF9F0A]/5 blur-[70px] pointer-events-none animate-pulse"></div>
-
-        <div className="relative z-10 flex flex-col items-center space-y-6">
-          <div className="relative w-20 h-20 overflow-hidden bg-[#1C1C18] rounded-2xl flex items-center justify-center shadow-lg shadow-[#FF9F0A]/10 border border-[#D4AF37]/30 animate-bounce p-3">
-            <img src="/logo.png" className="w-full h-full object-contain animate-pulse" alt="Vuiga logo" />
-            <div className="absolute -inset-1.5 border border-dashed border-[#D4AF37]/20 rounded-2xl animate-[spin_8s_linear_infinite]"></div>
+        <div className="relative z-10 flex flex-col items-center space-y-4">
+          <div className="relative w-16 h-16 overflow-hidden bg-[#1C1C18] rounded-2xl flex items-center justify-center shadow-lg border border-[#D4AF37]/30 animate-pulse p-3">
+            <span className="text-3xl">🐔</span>
           </div>
-
-          <div className="text-center space-y-2">
-            <h2 className="text-lg font-extrabold uppercase tracking-widest text-white">
-              Vuiga<span className="text-[#FF9F0A]">.com</span>
-            </h2>
-            <div className="flex items-center justify-center gap-1.5 text-[12px] text-[#FF9F0A] uppercase font-mono tracking-widest animate-pulse">
-              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-              <span>Đang vào bảo tàng...</span>
-            </div>
+          <div className="flex items-center gap-2 text-xs text-[#FF9F0A] uppercase font-mono tracking-widest">
+            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+            <span>Đang tải bộ sưu tập thẻ bài...</span>
           </div>
         </div>
       </div>
     );
   }
 
-  // Nếu chưa đăng nhập, hiển thị màn hình đăng nhập
   if (!profile) {
     return <LoginScreen />;
   }
 
-  // Vẽ thẻ bài mini trong thư viện
-  const renderLibraryCard = (id: string, def: any) => {
-    const isSelected = selectedDeckCardId === id;
-    
-    // Xây dựng viền và hiệu ứng màu giống trong game
-    let cardColor = "border-white/10 hover:border-white/30 text-white/80";
-    let cardGlow = "";
-    
-    if (def.type === "CHICKEN") {
-      if (def.space === "GRASSLAND") {
-        cardColor = "border-emerald-500/40 hover:border-emerald-500 bg-emerald-950/10 text-emerald-200";
-      } else if (def.space === "DUNGEON") {
-        cardColor = "border-[#FF9F0A]/40 hover:border-[#FF9F0A] bg-[#FF9F0A]/5 text-white";
-      } else if (def.space === "HEAVEN") {
-        cardColor = "border-cyan-500/40 hover:border-cyan-500 bg-cyan-950/10 text-cyan-200";
-      } else {
-        cardColor = "border-orange-500/30 hover:border-orange-500/60 bg-orange-950/5 text-orange-200";
-      }
-    } else if (def.type === "SPELL") {
-      cardColor = "border-purple-500/30 hover:border-purple-500/60 bg-purple-950/5 text-purple-200";
-    } else if (def.type === "WEAPON") {
-      cardColor = "border-red-500/30 hover:border-red-500/60 bg-red-950/5 text-red-200";
-    } else if (def.type === "EQUIPMENT") {
-      cardColor = "border-blue-500/30 hover:border-blue-500/60 bg-blue-950/5 text-blue-200";
-    } else if (def.type === "TRAP") {
-      cardColor = "border-yellow-600/30 hover:border-yellow-600/60 bg-yellow-950/5 text-yellow-200";
-    }
-
-    if (isSelected) {
-      cardColor = "border-[#D4AF37] bg-[#232319]/80 text-white";
-      cardGlow = "shadow-[0_0_12px_rgba(212,175,55,0.25)] scale-[1.03]";
-    }
-
-    const typeIcons: Record<string, string> = {
-      CHICKEN: "🐔",
-      SPELL: "✨",
-      WEAPON: "🔪",
-      EQUIPMENT: "🛡️",
-      TRAP: "🪤",
-    };
-
-    return (
-      <button
-        key={id}
-        onClick={() => setSelectedDeckCardId(id)}
-        className={`w-full aspect-[3/4.2] rounded-xl border flex flex-col justify-between p-2 md:p-2.5 relative overflow-hidden transition-all duration-200 cursor-pointer select-none ${cardColor} ${cardGlow}`}
-      >
-        {/* Header */}
-        <div className="flex justify-between items-center w-full">
-          <span className="text-[9px] font-extrabold truncate flex-1 text-left pr-1 text-white">
-            {def.name}
-          </span>
-          <span className="text-[10px]">{typeIcons[def.type]}</span>
-        </div>
-
-        {/* Center Artwork Box */}
-        <div className="w-12 h-12 md:w-14 md:h-14 rounded-lg bg-[#0c0c0b] border border-white/5 flex items-center justify-center relative mx-auto my-auto transition-transform">
-          <span className="text-xl md:text-2xl">{typeIcons[def.type]}</span>
-          <div className="absolute -inset-0.5 border border-dashed border-white/10 rounded-lg"></div>
-        </div>
-
-        {/* Stats / Spacing label at bottom */}
-        <div className="w-full border-t border-white/5 pt-1 flex justify-between items-center text-[8px] font-mono leading-none">
-          {def.type === "CHICKEN" ? (
-            <>
-              <span className="text-[#FF9F0A] font-bold">⚔️{def.damage}</span>
-              <span className="text-emerald-400 font-bold">❤️{def.maxHp}</span>
-            </>
-          ) : (
-            <span className="text-white/45 truncate w-full text-center">
-              {def.afterAction === "CONTINUE" ? "FREE" : "END"}
-            </span>
-          )}
-        </div>
-      </button>
-    );
-  };
-
   return (
     <div className="min-h-screen bg-[#141412] text-[#F3E5AB] p-4 md:p-8 font-sans selection:bg-[#ff9f0a] selection:text-black relative">
       {/* Background neon grid effect */}
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#1c1c18_1px,transparent_1px),linear-gradient(to_bottom,#1c1c18_1px,transparent_1px)] bg-[size:4rem_4rem] opacity-5 pointer-events-none"></div>
+      <div className="absolute inset-0 bg-[linear-gradient(to_right,#1c1c18_1px,transparent_1px),linear-gradient(to_bottom,#1c1c18_1px,transparent_1px)] bg-[size:4rem_4rem] opacity-5 pointer-events-none" />
 
       <div className="max-w-7xl mx-auto space-y-6 relative z-10">
         
-        {/* Header Trang Thư Viện */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-[#D4AF37]/15 pb-4 gap-3">
+        {/* HEADER TRANG BẢO TÀNG THẺ BÀI */}
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-[#D4AF37]/20 pb-5 gap-4">
           <div>
-            <h1 className="text-xl md:text-2xl font-black uppercase tracking-wider text-white flex items-center gap-2">
-              🐔 {lang === "vi" ? "Bảo Tàng Gà Chiến Cổ Đại" : "Ancient Chicken Cards Archive"}
-              <Sparkles className="w-5 h-5 text-[#D4AF37] animate-pulse" />
-            </h1>
-            <p className="text-xs text-[#F3E5AB]/65 mt-0.5">
-              {lang === "vi" 
-                ? "Khám phá tất cả 42 thẻ bài, thuộc tính cốt lõi, công thức tăng giảm sát thương và thuộc tính lượt đi." 
-                : "Explore all 42 cards, core attributes, damage variations, and turn actions."}
-            </p>
-          </div>
-          <button
-            onClick={() => {
-              router.push("/");
-            }}
-            className="py-2 px-5 text-[11px] font-black uppercase bg-[#1C1C18] hover:bg-[#232319] text-[#D4AF37] border border-[#D4AF37]/30 rounded-lg transition hover:scale-105 active:scale-95 cursor-pointer flex items-center gap-1.5 shadow-lg shadow-black/40"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span>{lang === "vi" ? "Quay lại Sảnh Đấu" : "Back to Lobby"}</span>
-          </button>
-        </div>
-
-        {/* Bố cục 2 cột: Danh sách bên trái, Chi tiết bên phải */}
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
-          
-          {/* CỘT TRÁI: DANH SÁCH BỘ BÀI (CHIẾM 3/5 CHIỀU RỘNG) */}
-          <div className="lg:col-span-3 space-y-4">
-            {/* Bộ lọc giống Cửa hàng */}
-            <div className="flex justify-between items-center border-b border-white/5 pb-2">
-              <span className="text-[11px] text-[#F3E5AB]/60 font-semibold uppercase tracking-wider">
-                {lang === "vi" ? "Bộ sưu tập thẻ bài" : "Cards Collection"}
-              </span>
-              <div className="flex gap-1 flex-wrap font-mono">
-                {[
-                  { id: "ALL", label: lang === "vi" ? "Tất cả" : "All" },
-                  { id: "CHICKEN", label: "🐔 Gà" },
-                  { id: "SPELL", label: "✨ Phép" },
-                  { id: "WEAPON", label: "🔪 Vũ khí" },
-                  { id: "EQUIPMENT", label: "🛡️ Giáp" },
-                  { id: "TRAP", label: "🪤 Bẫy" },
-                ].map((cat) => (
-                  <button
-                    key={cat.id}
-                    onClick={() => {
-                      setDeckFilter(cat.id as any);
-                      setSelectedDeckCardId(null);
-                    }}
-                    className={`text-[8.5px] uppercase px-2.5 py-1 rounded transition cursor-pointer ${
-                      deckFilter === cat.id 
-                        ? "bg-[#D4AF37] text-[#141412] font-bold" 
-                        : "bg-[#1C1C18] text-[#F3E5AB]/60 hover:text-white"
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
+            <div className="flex items-center gap-3">
+              <span className="text-3xl">🎴</span>
+              <div>
+                <h1 className="text-xl md:text-2xl font-black uppercase tracking-wider text-white flex items-center gap-2">
+                  {lang === "vi" ? "Bộ Sưu Tập Thẻ Bài Gà Chiến" : "Gà Chiến Cards Collection"}
+                  <Sparkles className="w-5 h-5 text-[#D4AF37] animate-pulse" />
+                </h1>
+                <p className="text-xs text-[#F3E5AB]/70 mt-0.5">
+                  {lang === "vi"
+                    ? "Chiêm ngưỡng toàn bộ các loại thẻ Gà Chiến, Phép Thuật, Vũ Khí, Trang Bị và Bẫy với giao diện TCG chuẩn mực."
+                    : "Inspect all Chicken, Spell, Weapon, Equipment, and Trap cards in authentic TCG style."}
+                </p>
               </div>
             </div>
+          </div>
 
-            {/* Miniature Card List grouped by categories */}
-            <div className="max-h-[620px] overflow-y-auto p-2 pr-3 scrollbar-thin space-y-5">
-              {(() => {
-                const allCards = Object.entries(BAI_GA_CARD_POOL);
-                const sections = [
-                  {
-                    id: "GRASSLAND",
-                    title: lang === "vi" ? "🌳 Gà Đồng Bằng" : "🌳 Grassland Chicken",
-                    cards: allCards.filter(([id, def]) => def.type === "CHICKEN" && def.space === "GRASSLAND"),
-                  },
-                  {
-                    id: "DUNGEON",
-                    title: lang === "vi" ? "🕳️ Gà Hầm Ngục" : "🕳️ Dungeon Chicken",
-                    cards: allCards.filter(([id, def]) => def.type === "CHICKEN" && def.space === "DUNGEON"),
-                  },
-                  {
-                    id: "HEAVEN",
-                    title: lang === "vi" ? "☁️ Gà Thiên Đường" : "☁️ Heaven Chicken",
-                    cards: allCards.filter(([id, def]) => def.type === "CHICKEN" && def.space === "HEAVEN"),
-                  },
-                  {
-                    id: "WANDERING",
-                    title: lang === "vi" ? "🧗 Gà Lang Thang" : "🧗 Wandering Chicken",
-                    cards: allCards.filter(([id, def]) => def.type === "CHICKEN" && id === "G04"),
-                  },
-                  {
-                    id: "SPELL",
-                    title: lang === "vi" ? "✨ Bài Phép (Phép)" : "✨ Spell Cards",
-                    cards: allCards.filter(([id, def]) => def.type === "SPELL"),
-                  },
-                  {
-                    id: "WEAPON",
-                    title: lang === "vi" ? "🔪 Vũ Khí Tấn Công (Tấn Công)" : "🔪 Attack Weapons",
-                    cards: allCards.filter(([id, def]) => def.type === "WEAPON"),
-                  },
-                  {
-                    id: "EQUIPMENT",
-                    title: lang === "vi" ? "🛡️ Trang Bị Giáp (Giáp)" : "🛡️ Defense Armor",
-                    cards: allCards.filter(([id, def]) => def.type === "EQUIPMENT"),
-                  },
-                  {
-                    id: "TRAP",
-                    title: lang === "vi" ? "🪤 Bẫy Đặc Biệt (Đặc Biệt)" : "🪤 Special Traps",
-                    cards: allCards.filter(([_, def]) => def.type === "TRAP"),
-                  },
-                ];
+          <div className="flex items-center gap-3 self-stretch md:self-auto">
+            {/* Tag thông báo đã ẩn lá bài chặn sát thương */}
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-950/30 border border-red-500/30 text-red-300 text-[10px] font-mono shadow-sm">
+              <EyeOff className="w-3.5 h-3.5 text-red-400" />
+              <span>Đã ẩn thẻ Gà Hộ Mệnh (Kháng toàn sát thương)</span>
+            </div>
 
-                return sections.map((section) => {
-                  const filteredCards = section.cards.filter(([_, def]) => {
-                    if (deckFilter === "ALL") return true;
-                    if (deckFilter === "EQUIPMENT") return def.type === "EQUIPMENT";
-                    return def.type === deckFilter;
-                  });
+            <button
+              onClick={() => router.push("/")}
+              className="py-2 px-4 text-xs font-bold uppercase bg-[#1C1C18] hover:bg-[#232319] text-[#D4AF37] border border-[#D4AF37]/30 rounded-lg transition hover:scale-105 active:scale-95 cursor-pointer flex items-center gap-1.5 shadow-lg"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span>{lang === "vi" ? "Sảnh Đấu" : "Lobby"}</span>
+            </button>
+          </div>
+        </div>
 
-                  if (filteredCards.length === 0) return null;
+        {/* THANH ĐIỀU HƯỚNG TÌM KIẾM & BỘ LỌC */}
+        <div className="bg-[#1C1C18] border border-[#D4AF37]/20 p-3.5 rounded-xl space-y-3 shadow-lg">
+          <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+            {/* Search Input */}
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={lang === "vi" ? "Tìm theo tên bài, mã bài hoặc hiệu ứng..." : "Search by name, ID or effect..."}
+                className="w-full bg-[#141412] border border-white/10 rounded-lg pl-9 pr-3 py-1.5 text-xs text-white placeholder-white/35 focus:outline-none focus:border-[#D4AF37]/60 font-sans"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/40 hover:text-white text-xs"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
 
-                  return (
-                    <div key={section.id} className="space-y-2">
-                      <div className="flex items-center gap-2 border-b border-white/5 pb-1">
-                        <span className="text-[10px] font-extrabold uppercase text-[#D4AF37] tracking-wider">
-                          {section.title}
-                        </span>
-                        <span className="text-[9px] text-gray-500 font-mono font-semibold">
-                          ({filteredCards.length})
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-[repeat(auto-fill,minmax(105px,1fr))] gap-3">
-                        {filteredCards.map(([cardId, cardDef]) => renderLibraryCard(cardId, cardDef))}
-                      </div>
-                    </div>
-                  );
-                });
-              })()}
+            {/* Thống kê số lượng thẻ hiển thị */}
+            <div className="flex items-center gap-2 text-xs font-mono text-[#F3E5AB]/70 self-end sm:self-auto">
+              <Layers className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span>Hiển thị: <strong className="text-white">{visibleCards.length}</strong> / 41 thẻ bài</span>
             </div>
           </div>
 
-          {/* CỘT PHẢI: CHI TIẾT TÍNH NĂNG & QUY TẮC (CHIẾM 2/5 CHIỀU RỘNG) */}
-          <div className="lg:col-span-2">
-            <div className="bg-[#1C1C18] border border-[#D4AF37]/25 p-5 rounded-xl flex flex-col space-y-4 shadow-lg hover:border-[#D4AF37]/45 transition min-h-[520px]">
-              {selectedDeckCardId ? (() => {
-                const def = BAI_GA_CARD_POOL[selectedDeckCardId];
-                const typeLabels: Record<string, string> = {
-                  CHICKEN: lang === "vi" ? "GÀ CHIẾN BÌNH" : "CHICKEN WARRIOR",
-                  SPELL: lang === "vi" ? "PHÉP THUẬT" : "SPELL MAGIC",
-                  WEAPON: lang === "vi" ? "VŨ KHÍ GẮN KÈM" : "WEAPON ATTACHMENT",
-                  EQUIPMENT: lang === "vi" ? "TRANG BỊ BẢO HỘ" : "ARMOR EQUIPMENT",
-                  TRAP: lang === "vi" ? "BẪY ÚP SÂN" : "FIELD TRAP",
-                };
-                
-                // Emoji tương ứng
-                const typeIcons: Record<string, string> = {
-                  CHICKEN: "🐔",
-                  SPELL: "✨",
-                  WEAPON: "🔪",
-                  EQUIPMENT: "🛡️",
-                  TRAP: "🪤",
-                };
+          {/* Bộ lọc Loại bài & Không gian */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/5 text-xs">
+            {/* Bộ lọc Loại Thẻ */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[10px] text-white/40 uppercase font-semibold mr-1 flex items-center gap-1">
+                <Filter className="w-3 h-3" /> Loại:
+              </span>
+              {[
+                { id: "ALL", label: "Tất cả", icon: "🎴" },
+                { id: "CHICKEN", label: "Gà Chiến", icon: "🐓" },
+                { id: "SPELL", label: "Phép Thuật", icon: "✨" },
+                { id: "WEAPON", label: "Vũ Khí", icon: "🔪" },
+                { id: "EQUIPMENT", label: "Trang Bị", icon: "🛡️" },
+                { id: "TRAP", label: "Bẫy Úp", icon: "🪤" },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setSelectedTypeFilter(tab.id as any)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer flex items-center gap-1 ${
+                    selectedTypeFilter === tab.id
+                      ? "bg-[#D4AF37] text-black shadow-md"
+                      : "bg-[#141412] text-[#F3E5AB]/70 hover:text-white border border-white/5"
+                  }`}
+                >
+                  <span>{tab.icon}</span>
+                  <span>{tab.label}</span>
+                </button>
+              ))}
+            </div>
 
-                let previewBorder = "border-2 border-[#D4AF37]/40 bg-[#141412]";
-                if (def.type === "CHICKEN") {
-                  if (def.space === "GRASSLAND") previewBorder = "border-2 border-emerald-500/50 bg-emerald-950/20 text-emerald-100";
-                  else if (def.space === "DUNGEON") previewBorder = "border-2 border-[#FF9F0A]/50 bg-orange-950/20 text-white";
-                  else if (def.space === "HEAVEN") previewBorder = "border-2 border-cyan-500/50 bg-cyan-950/20 text-cyan-100";
-                } else if (def.type === "SPELL") {
-                  previewBorder = "border-2 border-purple-500/40 bg-purple-950/20 text-purple-100";
-                } else if (def.type === "WEAPON") {
-                  previewBorder = "border-2 border-red-500/40 bg-red-950/20 text-red-100";
-                } else if (def.type === "EQUIPMENT") {
-                  previewBorder = "border-2 border-blue-500/40 bg-blue-950/20 text-blue-100";
-                } else if (def.type === "TRAP") {
-                  previewBorder = "border-2 border-yellow-500/40 bg-yellow-950/20 text-yellow-100";
-                }
+            {/* Bộ lọc Không Gian */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[10px] text-white/40 uppercase font-semibold mr-1">
+                Không gian:
+              </span>
+              {[
+                { id: "ALL", label: "Tất cả" },
+                { id: "GRASSLAND", label: "🌳 Đồng Cỏ" },
+                { id: "DUNGEON", label: "🕳️ Hầm Ngục" },
+                { id: "HEAVEN", label: "☁️ Thiên Đường" },
+              ].map((sp) => (
+                <button
+                  key={sp.id}
+                  onClick={() => setSelectedSpaceFilter(sp.id as any)}
+                  className={`px-2 py-0.5 rounded text-[10px] font-mono transition cursor-pointer ${
+                    selectedSpaceFilter === sp.id
+                      ? "bg-amber-600/30 text-amber-300 border border-amber-500/40"
+                      : "text-white/40 hover:text-white/80"
+                  }`}
+                >
+                  {sp.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
 
-                return (
-                  <div className="space-y-4 text-left">
-                    {/* Preview Card Lớn */}
-                    <div className="flex gap-4 items-center">
-                      {/* Thẻ bài giả lập */}
-                      <div className={`w-[110px] h-[155px] shrink-0 rounded-xl flex flex-col justify-between p-2.5 relative shadow-xl ${previewBorder}`}>
-                        <div className="flex justify-between items-center w-full text-[9px] font-extrabold text-white">
-                          <span className="truncate max-w-[70px]">{def.name}</span>
-                          <span>{typeIcons[def.type]}</span>
-                        </div>
-                        
-                        <div className="w-14 h-14 rounded-lg bg-[#0c0c0b] border border-white/10 flex items-center justify-center relative mx-auto my-auto">
-                          <span className="text-3xl">{typeIcons[def.type]}</span>
-                          <div className="absolute -inset-0.5 border border-dashed border-[#D4AF37]/20 rounded-lg"></div>
-                        </div>
+        {/* KHÔNG GIAN BỐ TRÍ: CỘT BỘ SƯU TẬP (TRÁI) & BẢNG THÔNG TIN CHI TIẾT (PHẢI) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          
+          {/* CỘT DANH SÁCH BỘ BÀI (CHIẾM 7/12 CỘT) */}
+          <div className="lg:col-span-7 space-y-6 max-h-[780px] overflow-y-auto pr-2 scrollbar-thin">
+            {groupedSections.length === 0 ? (
+              <div className="p-12 text-center text-white/40 bg-[#1C1C18] rounded-xl border border-white/5">
+                <p className="text-sm font-semibold">Không tìm thấy lá bài phù hợp với bộ lọc hiện tại.</p>
+                <button
+                  onClick={() => {
+                    setSearchQuery("");
+                    setSelectedTypeFilter("ALL");
+                    setSelectedSpaceFilter("ALL");
+                  }}
+                  className="mt-3 text-xs text-[#D4AF37] hover:underline cursor-pointer"
+                >
+                  Đặt lại toàn bộ bộ lọc
+                </button>
+              </div>
+            ) : (
+              groupedSections.map((sec) => (
+                <div key={sec.id} className="space-y-3">
+                  <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-[#D4AF37] flex items-center gap-1.5">
+                      {sec.title}
+                    </h3>
+                    <span className="text-[10px] font-mono text-white/40 bg-[#1C1C18] px-2 py-0.5 rounded border border-white/5">
+                      {sec.cards.length} thẻ
+                    </span>
+                  </div>
 
-                        <div className="w-full border-t border-white/10 pt-1 flex justify-between items-center text-[9px] font-mono">
-                          {def.type === "CHICKEN" ? (
-                            <>
-                              <span className="text-[#FF9F0A] font-bold">⚔️{def.damage}</span>
-                              <span className="text-emerald-400 font-bold">❤️{def.maxHp}</span>
-                            </>
-                          ) : (
-                            <span className="text-white/40 text-center w-full">
-                              {def.afterAction === "CONTINUE" ? "CONTINUE" : "END TURN"}
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 gap-3">
+                    {sec.cards.map(([cardId, cardDef]) => (
+                      <BaiGaCard
+                        key={cardId}
+                        card={cardDef}
+                        size="md"
+                        isSelected={selectedDeckCardId === cardId}
+                        onClick={() => setSelectedDeckCardId(cardId)}
+                        className="w-full h-auto aspect-[3/4.4]"
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
 
-                      {/* Thông tin tiêu đề */}
-                      <div className="space-y-1.5 flex-1">
-                        <span className="text-[9px] bg-[#D4AF37]/15 text-[#D4AF37] px-2 py-0.5 rounded font-bold font-mono tracking-wider">
-                          {typeLabels[def.type]}
+          {/* CỘT THÔNG TIN CHI TIẾT THẺ BÀI ĐANG CHỌN (CHIẾM 5/12 CỘT) */}
+          <div className="lg:col-span-5 sticky top-6">
+            <div className="bg-[#1C1C18] border border-[#D4AF37]/35 rounded-2xl p-5 space-y-5 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-[#D4AF37]/15 pb-2">
+                <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#D4AF37] flex items-center gap-1">
+                  <Sparkles className="w-3.5 h-3.5" /> CHI TIẾT THẺ BÀI SƯU TẬP
+                </span>
+                <span className="text-[9px] font-mono text-white/50 bg-[#141412] px-2 py-0.5 rounded border border-white/10">
+                  TCG EDITION
+                </span>
+              </div>
+
+              {currentCard ? (
+                <div className="space-y-4">
+                  {/* Trưng bày Card Lớn Đẳng Cấp TCG */}
+                  <div className="flex flex-col sm:flex-row items-center gap-5 bg-[#141412] p-4 rounded-xl border border-white/5">
+                    <BaiGaCard
+                      card={currentCard}
+                      size="lg"
+                      isSelected={false}
+                      className="shrink-0 shadow-2xl"
+                    />
+
+                    <div className="space-y-2.5 text-left flex-1 min-w-0">
+                      <div>
+                        <span className="text-[9px] font-mono px-2 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] font-bold border border-[#D4AF37]/30">
+                          {currentCard.cardId} • {currentCard.type}
                         </span>
-                        <h3 className="text-md font-black text-white uppercase tracking-wider mt-1">{def.name}</h3>
-                        <span className="text-[10px] text-gray-500 font-mono block">ID: {selectedDeckCardId}</span>
-                        
-                        {def.type === "CHICKEN" && (
-                          <div className="grid grid-cols-2 gap-2 text-[10px] font-mono pt-1">
-                            <div className="bg-[#141412] p-1 rounded border border-white/5">
-                              <span className="text-white/40 block">Công gốc</span>
-                              <strong className="text-[#FF9F0A] text-xs">⚔️ {def.damage}</strong>
-                            </div>
-                            <div className="bg-[#141412] p-1 rounded border border-white/5">
-                              <span className="text-white/40 block">Máu gốc</span>
-                              <strong className="text-emerald-400 text-xs">❤️ {def.maxHp}</strong>
-                            </div>
+                        <h2 className="text-base font-black text-white uppercase tracking-wider mt-1.5 truncate">
+                          {currentCard.name}
+                        </h2>
+                      </div>
+
+                      {/* Thuộc tính cơ bản */}
+                      {currentCard.type === "CHICKEN" ? (
+                        <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+                          <div className="bg-[#1C1C18] p-2 rounded-lg border border-orange-500/20">
+                            <span className="text-white/40 block text-[9px]">Sát thương</span>
+                            <strong className="text-[#FF9F0A] text-sm flex items-center gap-1">
+                              <Sword className="w-3.5 h-3.5" /> {currentCard.damage}
+                            </strong>
                           </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Chi tiết hiệu ứng */}
-                    <div className="space-y-3.5 pt-2 text-[11px] md:text-xs">
-                      <div>
-                        <span className="text-white/40 block text-[9px] uppercase tracking-wider font-semibold mb-0.5">Mô tả:</span>
-                        <p className="text-[#F3E5AB]/85 italic leading-relaxed bg-[#141412]/40 p-2 rounded border border-white/5">{def.description}</p>
-                      </div>
-
-                      <div>
-                        <span className="text-cyan-400 block text-[9px] uppercase tracking-wider font-bold mb-0.5">Tác dụng & Hiệu ứng cốt lõi:</span>
-                        <p className="text-cyan-300 font-semibold bg-cyan-950/20 p-2.5 rounded border border-cyan-800/15 leading-relaxed shadow-inner">{def.effectText}</p>
-                      </div>
-
-                      <div>
-                        <span className="text-white/45 block text-[9px] uppercase tracking-wider font-semibold mb-0.5">Điều kiện kích hoạt:</span>
-                        <p className="text-white/80 leading-relaxed">{def.condition}</p>
-                      </div>
-
-                      {def.type === "CHICKEN" && (
-                        <div className="border-t border-white/5 pt-3 space-y-1">
-                          <span className="text-[#FF9F0A] block text-[9px] uppercase tracking-wider font-bold">Quy tắc & Quy tắc Không Gian:</span>
-                          <p className="text-white/80 bg-[#141412]/60 p-2 rounded border border-white/5 leading-relaxed font-sans font-medium">{def.spaceBehavior === "SPACE_EXCLUSIVE" ? `🕳️ Độc quyền: Chỉ được triệu hồi tại Không Gian [${def.space === "GRASSLAND" ? "Đồng Cỏ" : def.space === "DUNGEON" ? "Hầm Ngục" : "Thiên Đường"}].` : def.spaceBehavior === "SPACE_DEPENDENT" ? `🌳 Phụ thuộc Không Gian: Nhận thêm sát thương/tính năng đặc biệt khi chiến đấu tại [${def.space === "GRASSLAND" ? "Đồng Cỏ" : def.space === "DUNGEON" ? "Hầm Ngục" : "Thiên Đường"}].` : "🌱 Thích nghi: Hoạt động bình thường ở mọi Không Gian."}</p>
+                          <div className="bg-[#1C1C18] p-2 rounded-lg border border-emerald-500/20">
+                            <span className="text-white/40 block text-[9px]">Máu tối đa</span>
+                            <strong className="text-emerald-400 text-sm flex items-center gap-1">
+                              <Heart className="w-3.5 h-3.5" /> {currentCard.maxHp}
+                            </strong>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="bg-[#1C1C18] p-2 rounded-lg border border-white/10 text-xs font-mono">
+                          <span className="text-white/40 block text-[9px]">Hành vi lượt</span>
+                          <span className="text-emerald-400 font-bold">
+                            {currentCard.afterAction === "CONTINUE" ? "🟢 Có thể tiếp tục lượt đi" : "🔴 Kết thúc lượt sau khi dùng"}
+                          </span>
                         </div>
                       )}
 
-                      <div className="pt-2 border-t border-white/5 flex justify-between text-[9px] text-gray-500 font-mono">
-                        <span>Hành động lượt: {def.afterAction === "CONTINUE" ? "🟢 Tiếp tục lượt" : "🔴 Kết thúc lượt"}</span>
-                        <span>Deck size: 1x</span>
+                      {/* Nhãn Không gian */}
+                      <div className="text-[10px] font-mono text-white/70">
+                        <span className="text-white/40">Không gian: </span>
+                        <span className="text-[#D4AF37] font-bold">
+                          {currentCard.space === "GRASSLAND"
+                            ? "Đồng Cỏ (Grassland)"
+                            : currentCard.space === "DUNGEON"
+                            ? "Hầm Ngục (Dungeon)"
+                            : currentCard.space === "HEAVEN"
+                            ? "Thiên Đường (Heaven)"
+                            : "Tất Cả Không Gian (Thích Nghi)"}
+                        </span>
                       </div>
                     </div>
                   </div>
-                );
-              })() : (
-                <div className="text-center text-[#F3E5AB]/40 py-20 text-[12px] space-y-2 flex flex-col items-center justify-center h-full">
-                  <span className="text-3xl">🐔</span>
-                  <p className="font-bold">BẢO TÀNG GÀ CHIẾN</p>
-                  <p className="text-[10px] text-gray-500 max-w-xs leading-normal">Vui lòng chọn một lá bài ở danh sách bên trái để mở rộng hồ sơ chi tiết và thông số Không Gian chiến đấu.</p>
+
+                  {/* Chi tiết nội dung năng lực */}
+                  <div className="space-y-3 text-xs">
+                    <div>
+                      <span className="text-cyan-400 font-bold uppercase text-[9px] tracking-wider block mb-1">
+                        ⚡ Hiệu ứng năng lực:
+                      </span>
+                      <p className="text-cyan-200 bg-cyan-950/25 p-3 rounded-lg border border-cyan-500/20 leading-relaxed font-sans shadow-inner">
+                        {currentCard.effectText || currentCard.special}
+                      </p>
+                    </div>
+
+                    <div>
+                      <span className="text-white/40 font-semibold uppercase text-[9px] tracking-wider block mb-1">
+                        📜 Cốt truyện & Mô tả:
+                      </span>
+                      <p className="text-[#F3E5AB]/80 italic bg-[#141412] p-2.5 rounded-lg border border-white/5 leading-relaxed text-[11px]">
+                        "{currentCard.description}"
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-[10px] text-white/70 pt-1">
+                      <div className="bg-[#141412] p-2 rounded border border-white/5">
+                        <span className="text-white/40 block uppercase text-[8px] font-mono">Điều kiện:</span>
+                        <span>{currentCard.condition}</span>
+                      </div>
+                      <div className="bg-[#141412] p-2 rounded border border-white/5">
+                        <span className="text-white/40 block uppercase text-[8px] font-mono">Cách sử dụng:</span>
+                        <span>{currentCard.usageText}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="py-20 text-center text-white/30 text-xs">
+                  Chọn một thẻ từ bộ sưu tập để xem hồ sơ chi tiết.
                 </div>
               )}
             </div>
           </div>
 
         </div>
+
       </div>
     </div>
   );

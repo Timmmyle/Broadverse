@@ -9,7 +9,7 @@ import {
   Coins, Trophy, LogOut, ShoppingBag, Settings, Play, 
   User as UserIcon, X, Swords, RefreshCw, Sparkles, Check, ChevronRight,
   CreditCard, Calendar, Gift, Volume2, Smile, Flame, ShieldAlert, Award, Star, Eye, UserPlus, Link2, Users,
-  Crown, Music, Flag, Dice5, Lock, ChevronLeft, Gamepad2, Mail
+  Crown, Music, Flag, Dice5, Lock, ChevronLeft, Gamepad2, Mail, ExternalLink
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { getExpNeededForLevel, DailyMission, getRankFromElo, getRankFromDb, ACHIEVEMENTS } from "@/lib/progression";
@@ -1981,6 +1981,20 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                             </span>
                             <span className="text-[10px] text-emerald-400 font-normal relative z-10">⚡ {gameActiveCounts.BAI_GA} online</span>
                           </button>
+                          <a
+                            href="https://rift-class.vercel.app/"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => sound.playClick()}
+                            className="py-2 px-2 rounded-lg text-[12px] font-semibold transition border text-center relative overflow-hidden flex flex-col items-center justify-center border-cyan-500/25 bg-[#1C1C18] text-cyan-200 hover:border-cyan-400 hover:bg-cyan-950/50 hover:text-white hover:shadow-[0_0_10px_rgba(6,182,212,0.3)]"
+                          >
+                            <span className="relative z-10 flex items-center justify-center gap-1">
+                              Rift Class ⚔️ <span className="text-[9px] bg-cyan-600 text-white font-bold px-1 rounded">MOBA</span>
+                            </span>
+                            <span className="text-[10px] text-cyan-400 font-normal relative z-10 flex items-center gap-1">
+                              {lang === "vi" ? "Chơi ngay" : "Play now"} <ExternalLink className="w-2.5 h-2.5" />
+                            </span>
+                          </a>
                         </div>
                       </div>
 

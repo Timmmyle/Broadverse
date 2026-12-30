@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
+import { eggTx } from "@/lib/dbLock";
 import { NextResponse } from "next/server";
 
 export async function POST() {
@@ -36,14 +37,14 @@ export async function POST() {
     const premiumUntil = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
 
     // Khấu trừ Trứng và nâng cấp Premium tạm thời
-    const updatedProfile = await prisma.user.update({
+    const updatedProfile = await eggTx("PREMIUM", (tx) => tx.user.update({
       where: { id: user.id, isPremium: false, eggs: { gte: PREMIUM_COST } },
       data: {
         eggs: { decrement: PREMIUM_COST },
         isPremium: true,
         premiumUntil: premiumUntil
       }
-    });
+    }));
 
     return NextResponse.json(updatedProfile);
   } catch (error: any) {

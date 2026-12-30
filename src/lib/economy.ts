@@ -45,3 +45,28 @@ export function splitWerewolfPot(wager: number, humanCount: number, humanWinnerI
   const share = Math.floor((wager * humanCount) / humanWinnerIds.length);
   return Object.fromEntries(humanWinnerIds.map((id) => [id, share]));
 }
+
+/** Trứng đang bị giữ trong một phòng chưa kết thúc, theo từng người chơi thật. */
+export function stakesToRefund(room: {
+  gameType: string; wager: number; board: string;
+  playerXId: string; playerOId: string | null; player3Id: string | null; player4Id: string | null;
+}): Record<string, number> {
+  const isHuman = (id: string | null): id is string => !!id && id !== "bot" && !id.startsWith("bot_");
+
+  if (room.gameType === "BAU_CUA") {
+    // Bầu Cua trừ Trứng lúc đặt cửa, và chỉ còn giữ khi chưa lắc
+    let board: { status?: string; bets?: Record<string, Record<string, unknown>> };
+    try { board = JSON.parse(room.board); } catch { return {}; }
+    if (board?.status !== "BETTING") return {};
+    return Object.fromEntries(
+      Object.entries(board.bets ?? {})
+        .filter(([id]) => isHuman(id))
+        .map(([id, bets]) => [id, Object.values(bets ?? {}).reduce<number>((sum, bet) => sum + Math.max(0, Number(bet) || 0), 0)] as const)
+        .filter(([, total]) => total > 0)
+    );
+  }
+
+  if (room.wager <= 0) return {};
+  const ids = [room.playerXId, room.playerOId, room.player3Id, room.player4Id].filter(isHuman);
+  return Object.fromEntries(ids.map((id) => [id, room.wager]));
+}

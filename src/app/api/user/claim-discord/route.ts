@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
+import { eggTx } from "@/lib/dbLock";
 import { NextResponse } from "next/server";
 
 export async function POST() {
@@ -31,14 +32,14 @@ export async function POST() {
     const discordSkinId = "skin_discord";
     const updatedPurchasedItems = Array.from(new Set([...profile.purchasedItems, discordSkinId]));
 
-    const updatedProfile = await prisma.user.update({
+    const updatedProfile = await eggTx("DISCORD", (tx) => tx.user.update({
       where: { id: user.id, claimedDiscordReward: false },
       data: {
         eggs: { increment: 200 },
         claimedDiscordReward: true,
         purchasedItems: updatedPurchasedItems
       }
-    });
+    }));
 
     return NextResponse.json({ success: true, profile: updatedProfile });
   } catch (error: any) {

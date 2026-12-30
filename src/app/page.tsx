@@ -10,7 +10,7 @@ import { RefreshCw } from "lucide-react";
 import { useAlert } from "@/components/providers/AlertProvider";
 
 function HomeContent() {
-  const { profile, loading } = useAuth();
+  const { profile, loading, refreshProfile } = useAuth();
   const { showAlert } = useAlert();
   const searchParams = useSearchParams();
 
@@ -169,6 +169,16 @@ function HomeContent() {
 
   // Quay lại sảnh chính
   const handleBackToLobby = () => {
+    // Rời phòng chờ thì nhận lại cược ngay; server bỏ qua nếu trận đã bắt đầu
+    const { roomId, isSpectator } = gameConfig?.details ?? {};
+    if (gameConfig?.mode === "FRIEND" && roomId && !isSpectator) {
+      fetch("/api/match/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ roomId }),
+        keepalive: true,
+      }).then(() => refreshProfile()).catch((err) => console.error("Lỗi rời phòng chờ:", err));
+    }
     localStorage.setItem("game_played", "true");
     setScreen("LOBBY");
     setGameConfig(null);

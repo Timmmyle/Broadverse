@@ -32,7 +32,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { outcome, gameType } = await req.json(); // outcome: "WIN" | "LOSE" | "DRAW", gameType?: "CARO" | "TIC_TAC_TOE" | "BATTLESHIP"
+    const { gameType } = await req.json(); // gameType?: "CARO" | "TIC_TAC_TOE" | "BATTLESHIP"
     const currentGameType = gameType || "CARO";
 
     const profile = await prisma.user.findUnique({
@@ -48,10 +48,8 @@ export async function POST(req: Request) {
     const expGained = 0;
 
     // Cập nhật nhiệm vụ hàng ngày
-    let updatedMissions = updatePlayerMissions(profile.dailyMissions, currentGameType, "PLAY_GAME");
-    if (outcome === "WIN") {
-      updatedMissions = updatePlayerMissions(updatedMissions, currentGameType, "WIN_GAME");
-    }
+    // Kết quả đấu bot do trình duyệt tự báo nên không tính vào nhiệm vụ "thắng trận xếp hạng"
+    const updatedMissions = updatePlayerMissions(profile.dailyMissions, currentGameType, "PLAY_GAME");
 
     const updatedProfile = await prisma.$transaction(async (tx) => {
       const newStats = addExp(profile.level, profile.exp, expGained);

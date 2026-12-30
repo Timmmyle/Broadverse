@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { eggTx } from "@/lib/dbLock";
 import { createClient } from "@/lib/supabase/server";
 
 export async function POST(req: Request) {
@@ -24,14 +25,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Không tìm thấy người dùng" }, { status: 404 });
     }
 
-    // Check if user was already non-guest or already claimed bonus
-    if (dbUser.purchasedItems.includes("frame_gold_pioneer")) {
+    // user/sync cũng tặng quà này khi liên kết tài khoản, nên chỉ người còn là khách mới được nhận ở đây
+    if (!dbUser.isGuest || dbUser.purchasedItems.includes("frame_gold_pioneer")) {
       return NextResponse.json({ error: "Bạn đã nhận thưởng đăng ký tài khoản rồi" }, { status: 400 });
     }
 
     // Convert guest to real user & grant bonus: 200 Eggs + Limited "Tân Thủ Hoàng Kim" Avatar Frame!
-    const updatedUser = await prisma.user.update({
-      where: { id: dbUser.id, NOT: { purchasedItems: { has: "frame_gold_pioneer" } } },
+    const updatedUser = await eggTx("SIGNUP_BONUS", (tx) => tx.user.update({
+      where: { id: dbUser.id, isGuest: true, NOT: { purchasedItems: { has: "frame_gold_pioneer" } } },
       data: {
         isGuest: false,
         eggs: { increment: 200 },
@@ -40,7 +41,7 @@ export async function POST(req: Request) {
           push: "frame_gold_pioneer",
         },
       },
-    });
+    }));
 
     return NextResponse.json({
       success: true,

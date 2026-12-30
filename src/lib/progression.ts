@@ -1,3 +1,4 @@
+import { setEggReason } from "./eggLedger";
 /**
  * Hệ thống Tiến trình & Xếp hạng Vuiga.com
  * Định nghĩa công thức tính EXP, Battle Pass, Elo, Rank Divisions, Achievements và Nhiệm vụ hàng ngày.
@@ -527,12 +528,15 @@ export async function checkAndUnlockAchievements(userId: string, prismaClient: a
 
     // Chỉ ghi nếu danh sách chưa bị yêu cầu khác thay đổi, để không thưởng trùng hoặc xóa mất dấu đã nhận.
     // Nếu trượt, thành tựu sẽ được xét lại ở lần kiểm tra sau.
-    const claimed = await prismaClient.user.updateMany({
-      where: { id: userId, achievementsUnlocked: { equals: user.achievementsUnlocked } },
-      data: {
-        achievementsUnlocked: Array.from(unlocked),
-        eggs: { increment: totalEggReward }
-      }
+    const claimed = await prismaClient.$transaction(async (tx: any) => {
+      await setEggReason(tx, "ACHIEVEMENT");
+      return tx.user.updateMany({
+        where: { id: userId, achievementsUnlocked: { equals: user.achievementsUnlocked } },
+        data: {
+          achievementsUnlocked: Array.from(unlocked),
+          eggs: { increment: totalEggReward }
+        }
+      });
     });
     if (claimed.count === 0) return [];
   }

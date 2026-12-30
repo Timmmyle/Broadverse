@@ -479,8 +479,6 @@ export default function LoginScreen() {
             <a href="/ma-soi" className="text-[#F3E5AB]/70 hover:text-[#D4AF37] transition font-semibold">Chơi Ma Sói Online</a>
             <a href="/caro" className="text-[#F3E5AB]/70 hover:text-[#D4AF37] transition font-semibold">Cờ Caro Online</a>
             <a href="/gomoku" className="text-[#F3E5AB]/70 hover:text-[#D4AF37] transition font-semibold">Gomoku Online</a>
-            <a href="/battleship" className="text-[#F3E5AB]/70 hover:text-[#D4AF37] transition font-semibold">Battleship Online</a>
-            <a href="/tic-tac-toe" className="text-[#F3E5AB]/70 hover:text-[#D4AF37] transition font-semibold">Chơi Tic Tac Toe</a>
             <a href="/bau-cua" className="text-[#F3E5AB]/70 hover:text-[#D4AF37] transition font-semibold">Lắc Bầu Cua Online</a>
             <a href="/o-an-quan" className="text-[#F3E5AB]/70 hover:text-[#D4AF37] transition font-semibold">Ô Ăn Quan Online</a>
           </div>

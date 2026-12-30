@@ -1,5 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
+import { payStake } from "@/lib/dbLock";
+import { setEggReason } from "@/lib/eggLedger";
 import { NextResponse } from "next/server";
 import { parseWager } from "@/lib/economy";
 
@@ -117,11 +119,8 @@ export async function POST(req: Request) {
     // Thực hiện trong Transaction: Khóa eggs (nếu không phải Bầu Cua) và tạo phòng
     const room = await prisma.$transaction(async (tx) => {
       if (numericWager > 0 && gameType !== "BAU_CUA") {
-        const paid = await tx.user.updateMany({
-          where: { id: creatorId, eggs: { gte: numericWager } },
-          data: { eggs: { decrement: numericWager } },
-        });
-        if (paid.count === 0) throw new Error("Bạn không đủ Trứng để thiết lập mức cược này");
+        await setEggReason(tx, "MATCH");
+        if (!(await payStake(tx, creatorId, numericWager))) throw new Error("Bạn không đủ Trứng để thiết lập mức cược này");
       }
 
       return await tx.gameRoom.create({

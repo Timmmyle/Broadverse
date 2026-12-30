@@ -1,5 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
+import { eggTx } from "@/lib/dbLock";
+import { payReferralIfReady } from "@/lib/referral";
+import { refundStaleRooms } from "@/lib/roomRefund";
 import { NextResponse } from "next/server";
 
 export async function POST() {
@@ -9,6 +12,12 @@ export async function POST() {
 
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    // Trả lại Trứng còn treo trước khi đọc số dư. Lỗi ở đây không được chặn đăng nhập.
+    const settled = await Promise.allSettled([refundStaleRooms(user.id), payReferralIfReady(user.id)]);
+    for (const result of settled) {
+      if (result.status === "rejected") console.error("Lỗi hoàn cược/thưởng giới thiệu:", result.reason);
     }
 
     // Tìm kiếm profile của user
@@ -51,7 +60,7 @@ export async function POST() {
         const updatedPurchasedItems = Array.from(new Set([...profile.purchasedItems, startingSkinId]));
 
         // Điều kiện isGuest để đồng bộ hai lần cùng lúc không được tặng hai lần
-        await prisma.user.updateMany({
+        await eggTx("SIGNUP_BONUS", (tx) => tx.user.updateMany({
           where: { id: user.id, isGuest: true },
           data: {
             isGuest: false,
@@ -60,7 +69,7 @@ export async function POST() {
             purchasedItems: updatedPurchasedItems,
             equippedChickenSkin: startingSkinId, // Tự động trang bị skin Gà Samurai
           },
-        });
+        }));
         profile = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
       } else {
         // Cập nhật lastActiveAt để đánh dấu người dùng vẫn đang hoạt động

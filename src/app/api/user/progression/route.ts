@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
+import { eggTx } from "@/lib/dbLock";
 import { NextResponse } from "next/server";
 import { 
   addExp, 
@@ -80,7 +81,7 @@ export async function POST(req: Request) {
       // Cập nhật ngày tiếp theo cho chu kỳ 7 ngày
       const nextDayIndex = dayIndex === 7 ? 1 : dayIndex + 1;
 
-      const updated = await prisma.user.update({
+      const updated = await eggTx("DAILY", (tx) => tx.user.update({
         where: { id: user.id, lastClaimedDaily: profile.lastClaimedDaily }, // chặn nhận trùng khi gọi cùng lúc
         data: {
           eggs: { increment: finalCoins },
@@ -91,7 +92,7 @@ export async function POST(req: Request) {
           streakFreezes: freezes,
           lastClaimedDaily: now,
         },
-      });
+      }));
 
       return NextResponse.json({
         profile: updated,
@@ -107,13 +108,13 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "Không đủ Trứng. Thẻ đóng băng chuỗi giá 10 Trứng!" }, { status: 400 });
       }
 
-      const updated = await prisma.user.update({
+      const updated = await eggTx("STREAK_FREEZE", (tx) => tx.user.update({
         where: { id: user.id, eggs: { gte: 10 } },
         data: {
           eggs: { decrement: 10 },
           streakFreezes: { increment: 1 },
         },
-      });
+      }));
 
       return NextResponse.json({
         profile: updated,
@@ -211,7 +212,7 @@ export async function POST(req: Request) {
       const bpReward = mission.rewardBPExp || 150;
       const newBPStats = addBattlePassExp(profile.battlePassLevel, profile.battlePassExp, bpReward);
 
-      const updated = await prisma.user.update({
+      const updated = await eggTx("MISSION", (tx) => tx.user.update({
         where: { id: user.id, dailyMissions: profile.dailyMissions }, // chặn nhận trùng khi gọi cùng lúc
         data: {
           eggs: { increment: mission.rewardCoins },
@@ -221,7 +222,7 @@ export async function POST(req: Request) {
           battlePassExp: newBPStats.exp,
           dailyMissions: JSON.stringify(missions),
         },
-      });
+      }));
 
       return NextResponse.json({
         profile: updated,
@@ -232,13 +233,13 @@ export async function POST(req: Request) {
     // 6. HOÀN THÀNH HƯỚNG DẪN RENJU
     if (action === "COMPLETE_RENJU_ONBOARD") {
       // Lưu dấu vào bảng thành tựu có sẵn để chỉ thưởng một lần cho mỗi tài khoản
-      const claimed = await prisma.user.updateMany({
+      const claimed = await eggTx("RENJU", (tx) => tx.user.updateMany({
         where: { id: user.id, NOT: { achievementsUnlocked: { has: RENJU_ONBOARD_MARK } } },
         data: {
           eggs: { increment: 100 },
           achievementsUnlocked: { push: RENJU_ONBOARD_MARK },
         },
-      });
+      }));
       if (claimed.count === 0) {
         return NextResponse.json({ error: "Bạn đã nhận thưởng bài học này rồi!" }, { status: 400 });
       }

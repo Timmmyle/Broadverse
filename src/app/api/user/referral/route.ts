@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { createClient } from "@/lib/supabase/server";
+import { REFERRAL_MATCHES, REFERRAL_REWARD } from "@/lib/referral";
 
-// Giới hạn để không thể tạo nhiều tài khoản phụ nhằm lấy Trứng không giới hạn
-const MAX_REWARDED_REFERRALS = 10;
-
+/** Ghi nhận người giới thiệu. Trứng chỉ được trả sau khi chơi đủ trận (xem lib/referral). */
 export async function POST(req: Request) {
   try {
     const supabase = await createClient();
@@ -19,61 +18,41 @@ export async function POST(req: Request) {
     }
 
     const { referrerUsername } = await req.json();
-
-    if (!referrerUsername) {
+    if (!referrerUsername || typeof referrerUsername !== "string") {
       return NextResponse.json({ error: "Thiếu tên người giới thiệu" }, { status: 400 });
     }
 
-    // Find current user profile
-    const dbUser = await prisma.user.findUnique({
-      where: { id: user.id },
-    });
-
+    const dbUser = await prisma.user.findUnique({ where: { id: user.id } });
     if (!dbUser) {
       return NextResponse.json({ error: "Không tìm thấy người dùng" }, { status: 404 });
     }
-
     if (dbUser.referredBy) {
       return NextResponse.json({ error: "Bạn đã từng nhập mã giới thiệu rồi!" }, { status: 400 });
     }
 
-    // Find referrer
-    const referrer = await prisma.user.findFirst({
-      where: { username: referrerUsername },
-    });
-
-    if (!referrer) {
+    const referrer = await prisma.user.findFirst({ where: { username: referrerUsername } });
+    if (!referrer || referrer.id === "bot") {
       return NextResponse.json({ error: "Người giới thiệu không tồn tại" }, { status: 404 });
     }
-
     if (referrer.id === dbUser.id) {
       return NextResponse.json({ error: "Không thể tự giới thiệu chính mình" }, { status: 400 });
     }
 
-    // Update referredBy field & reward both users with 200 Eggs!
     await prisma.$transaction([
-      prisma.user.update({
-        where: { id: dbUser.id, referredBy: null },
-        data: {
-          referredBy: referrer.username,
-          eggs: { increment: 200 },
-        },
-      }),
-      prisma.user.updateMany({
-        where: { id: referrer.id, claimedReferralsCount: { lt: MAX_REWARDED_REFERRALS } },
-        data: {
-          eggs: { increment: 200 },
-          claimedReferralsCount: { increment: 1 },
-        },
-      }),
+      prisma.referral.create({ data: { userId: dbUser.id, referrerId: referrer.id } }),
+      prisma.user.update({ where: { id: dbUser.id, referredBy: null }, data: { referredBy: referrer.username } }),
     ]);
 
     return NextResponse.json({
       success: true,
-      message: `Nhập mã giới thiệu thành công! Bạn nhận 200 Trứng gà! 🥚`,
+      message: `Đã ghi nhận! Chơi xong ${REFERRAL_MATCHES} trận online, bạn và người giới thiệu mỗi người nhận ${REFERRAL_REWARD} Trứng. 🥚`,
     });
-  } catch (error: any) {
+  } catch (error) {
+    const code = (error as { code?: string })?.code;
+    if (code === "P2002" || code === "P2025") {
+      return NextResponse.json({ error: "Bạn đã từng nhập mã giới thiệu rồi!" }, { status: 400 });
+    }
     console.error("Referral API Error:", error);
-    return NextResponse.json({ error: error.message || "Lỗi xử lý mã giới thiệu" }, { status: 500 });
+    return NextResponse.json({ error: "Lỗi xử lý mã giới thiệu" }, { status: 500 });
   }
 }

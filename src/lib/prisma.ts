@@ -2,6 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 import { checkAndUnlockAchievements } from "./progression";
+import { setEggReason } from "./eggLedger";
 
 
 const globalForPrisma = globalThis as unknown as {
@@ -142,9 +143,12 @@ export const prisma = basePrisma.$extends({
                           }
 
                           // Thưởng Trứng cho tất cả thành viên trong tổ đội
-                          await basePrisma.user.updateMany({
-                            where: { id: { in: memberIds } },
-                            data: { eggs: { increment: mission.rewardCoins } }
+                          await basePrisma.$transaction(async (tx) => {
+                            await setEggReason(tx, "PARTY_MISSION");
+                            await tx.user.updateMany({
+                              where: { id: { in: memberIds } },
+                              data: { eggs: { increment: mission.rewardCoins } }
+                            });
                           });
                           console.log(`[PartyMission] Tổ đội ${partyId} hoàn thành: ${mission.title}. Thưởng ${mission.rewardCoins} Trứng cho các thành viên.`);
                         }

@@ -14,7 +14,7 @@ interface InteractiveGameAppProps {
 }
 
 function InteractiveGameAppContent({ gameType, onExit }: InteractiveGameAppProps) {
-  const { profile, loading, loginGuest } = useAuth();
+  const { profile, loading, loginGuest, refreshProfile } = useAuth();
   const { showAlert } = useAlert();
   const searchParams = useSearchParams();
 
@@ -249,6 +249,16 @@ function InteractiveGameAppContent({ gameType, onExit }: InteractiveGameAppProps
 
   // Quay lại sảnh chính hoặc đóng chế độ chơi
   const handleBackToLobby = () => {
+    // Rời phòng chờ thì nhận lại cược ngay; server bỏ qua nếu trận đã bắt đầu
+    const { roomId, isSpectator } = gameConfig?.details ?? {};
+    if (gameConfig?.mode === "FRIEND" && roomId && !isSpectator) {
+      fetch("/api/match/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ roomId }),
+        keepalive: true,
+      }).then(() => refreshProfile()).catch((err) => console.error("Lỗi rời phòng chờ:", err));
+    }
     localStorage.setItem("game_played", "true");
     if (onExit) {
       onExit();

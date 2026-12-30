@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { GAMES_SEO_LIST, getGameSeoBySlug } from "@/lib/gamesSeo";
+import { isGameHidden } from "@/lib/features";
 import GameLandingPageClient from "@/components/GameLandingPageClient";
 import { Shield, Sparkles, User, Users } from "lucide-react";
 
@@ -123,7 +124,7 @@ export default async function GamePage({ params }: Props) {
   };
 
   // Filter out the current game for internal linking
-  const otherGames = GAMES_SEO_LIST.filter((g) => g.slug !== game.slug);
+  const otherGames = GAMES_SEO_LIST.filter((g) => g.slug !== game.slug && !isGameHidden(g.gameType));
 
   return (
     <>

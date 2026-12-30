@@ -270,3 +270,27 @@ model PaymentEvent {
 
   @@index([userId])
 }
+
+// Sổ ghi mọi thay đổi số Trứng. Do trigger trong prisma/sql/03 tự ghi, code không ghi trực tiếp.
+model EggLedger {
+  id           BigInt   @id @default(autoincrement())
+  userId       String
+  delta        Int
+  balanceAfter Int
+  reason       String   @default("UNKNOWN")
+  ref          String?  // Mã phòng, nếu có
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+// Lượt giới thiệu bạn. rewardedAt trống = người được mời chưa chơi đủ trận.
+model Referral {
+  userId     String    @id
+  referrerId String
+  createdAt  DateTime  @default(now())
+  rewardedAt DateTime?
+
+  @@index([referrerId])
+}

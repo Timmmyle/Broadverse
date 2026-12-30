@@ -1,9 +1,21 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
+import { payStake, type Tx } from "@/lib/dbLock";
+import { setEggReason } from "@/lib/eggLedger";
 import { NextResponse } from "next/server";
 import { parseWager } from "@/lib/economy";
 import { toClientRoom } from "@/lib/roomView";
 import { initializeGame } from "@/lib/werewolf/engine";
+
+/** Trừ cược của mọi người trong trận. Có người không đủ Trứng thì hủy cả transaction, không ai bị trừ. */
+async function payAllStakes(tx: Tx, selfId: string, playerIds: string[], wager: number) {
+  if (wager <= 0) return;
+  await setEggReason(tx, "MATCH");
+  for (const id of [...playerIds].sort()) { // cùng thứ tự để hai lượt ghép không khóa chéo nhau
+    if (await payStake(tx, id, wager)) continue;
+    throw new Error(id === selfId ? "Bạn không đủ Trứng để tham gia mức cược này" : "RETRY_MATCHMAKING");
+  }
+}
 
 export async function POST(req: Request) {
   try {
@@ -158,14 +170,7 @@ export async function POST(req: Request) {
           });
 
           // Khóa tiền cược của các người chơi
-          if (numericWager > 0) {
-            for (const pid of matchedPlayerIds) {
-              await tx.user.update({
-                where: { id: pid },
-                data: { eggs: { decrement: numericWager } }
-              });
-            }
-          }
+          await payAllStakes(tx, userId, matchedPlayerIds, numericWager);
           // Tạo Bot cho các slot còn thiếu
           const totalBotsNeeded = 4 - matchedPlayerIds.length;
           const botPlayers: any[] = [];
@@ -307,14 +312,7 @@ export async function POST(req: Request) {
             });
 
             // Khóa tiền cược của các người chơi
-            if (numericWager > 0) {
-              for (const pid of matchedPlayerIds) {
-                await tx.user.update({
-                  where: { id: pid },
-                  data: { eggs: { decrement: numericWager } }
-                });
-              }
-            }
+            await payAllStakes(tx, userId, matchedPlayerIds, numericWager);
 
             const allGamePlayers = [
               {
@@ -549,19 +547,12 @@ export async function POST(req: Request) {
     const userLevel = profile.level;
 
     // --- Fast path cho đấu Bot (Luôn buộc đấu Bot với game BAI_GA) ---
+    // Trận này luôn cược 0: forceBot đã ép về 0, còn Gà Chiến không cho cược
     if (forceBot || gameType === "BAI_GA") {
       // Xóa bản thân khỏi hàng chờ nếu có
       await prisma.matchmakingQueue.deleteMany({
         where: { playerId: userId }
       });
-
-      // Khóa tiền cược của người chơi
-      if (numericWager > 0) {
-        await prisma.user.update({
-          where: { id: userId },
-          data: { eggs: { decrement: numericWager } }
-        });
-      }
 
       // Khởi tạo bàn cờ
       let initialBoard = "";
@@ -666,8 +657,9 @@ export async function POST(req: Request) {
         });
 
         if (!opponentProfile || opponentProfile.eggs < numericWager) {
-          // Đối thủ không đủ điều kiện cược nữa, xóa hàng chờ của họ và tìm tiếp
-          await tx.matchmakingQueue.delete({
+          // Đối thủ không đủ điều kiện cược nữa, xóa hàng chờ của họ và tìm tiếp.
+          // Xóa ngoài transaction, vì lỗi bên dưới sẽ hủy mọi thay đổi trong transaction này.
+          await prisma.matchmakingQueue.deleteMany({
             where: { id: opponent.id },
           });
           throw new Error("RETRY_MATCHMAKING"); // Ném lỗi để rollback và client có thể thử lại
@@ -679,16 +671,7 @@ export async function POST(req: Request) {
         });
 
         // Khóa tiền cược của cả hai người chơi
-        if (numericWager > 0) {
-          await tx.user.update({
-            where: { id: userId },
-            data: { eggs: { decrement: numericWager } },
-          });
-          await tx.user.update({
-            where: { id: opponent.playerId },
-            data: { eggs: { decrement: numericWager } },
-          });
-        }
+        await payAllStakes(tx, userId, [userId, opponent.playerId], numericWager);
 
         // Quyết định ngẫu nhiên ai đi trước (X đi trước, O đi sau)
         const isXFirst = Math.random() > 0.5;

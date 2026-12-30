@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseWager, winnerPayout, drawPayout, splitWerewolfPot } from "../src/lib/economy.ts";
+import { parseWager, winnerPayout, drawPayout, splitWerewolfPot, stakesToRefund } from "../src/lib/economy.ts";
 
 test("chỉ nhận các mức cược cho phép", () => {
   for (const wager of [0, 10, 50, 100]) assert.equal(parseWager("CARO", wager), wager);
@@ -25,4 +25,19 @@ test("hũ Ma Sói không bao giờ trả quá số đã góp", () => {
     assert.ok(total <= 200);
   }
   assert.deepEqual(splitWerewolfPot(0, 4, ["a"]), {});
+});
+
+test("hoàn cược đúng người, đúng số, không hoàn cho bot", () => {
+  const room = { gameType: "CARO", wager: 50, board: "", playerXId: "a", playerOId: "b", player3Id: null, player4Id: null };
+  assert.deepEqual(stakesToRefund(room), { a: 50, b: 50 });
+  assert.deepEqual(stakesToRefund({ ...room, playerOId: "bot" }), { a: 50 });
+  assert.deepEqual(stakesToRefund({ ...room, wager: -50 }), {});
+});
+
+test("Bầu Cua chỉ hoàn tiền đã đặt và chưa lắc", () => {
+  const bets = { a: { 1: 30, 2: 20 }, b: { 3: 0 }, bot_1: { 1: 99 } };
+  const room = { gameType: "BAU_CUA", wager: 100, playerXId: "a", playerOId: "b", player3Id: null, player4Id: null };
+  assert.deepEqual(stakesToRefund({ ...room, board: JSON.stringify({ status: "BETTING", bets }) }), { a: 50 });
+  assert.deepEqual(stakesToRefund({ ...room, board: JSON.stringify({ status: "RESULT", bets }) }), {});
+  assert.deepEqual(stakesToRefund({ ...room, board: "hỏng" }), {});
 });

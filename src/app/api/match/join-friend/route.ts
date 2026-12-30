@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
-import { lockRoom } from "@/lib/dbLock";
+import { lockRoom, payStake } from "@/lib/dbLock";
 import { toClientRoom } from "@/lib/roomView";
 
 export async function POST(req: Request) {
@@ -80,12 +80,8 @@ export async function POST(req: Request) {
         throw new Error("Phòng game này đã đầy hoặc không còn khả dụng");
       }
 
-      if (room.gameType !== "BAU_CUA" && room.wager > 0) {
-        const paid = await tx.user.updateMany({
-          where: { id: playerId, eggs: { gte: room.wager } },
-          data: { eggs: { decrement: room.wager } },
-        });
-        if (paid.count === 0) throw new Error("Bạn không đủ Trứng để tham gia mức cược của phòng này");
+      if (room.gameType !== "BAU_CUA" && !(await payStake(tx, playerId, room.wager))) {
+        throw new Error("Bạn không đủ Trứng để tham gia mức cược của phòng này");
       }
 
       if (isMultiplayerRoom) {

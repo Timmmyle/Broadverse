@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
+import { eggTx } from "@/lib/dbLock";
 import { NextResponse } from "next/server";
 
 export async function POST() {
@@ -37,13 +38,13 @@ export async function POST() {
     // Phần thưởng: 50 Trứng cho VIP Premium, 10 Trứng cho người chơi thường
     const rewardCoins = profile.isPremium ? 50 : 10;
 
-    const updatedProfile = await prisma.user.update({
+    const updatedProfile = await eggTx("DAILY", (tx) => tx.user.update({
       where: { id: user.id, lastClaimedDaily: profile.lastClaimedDaily }, // chặn nhận trùng khi gọi cùng lúc
       data: {
         eggs: { increment: rewardCoins },
         lastClaimedDaily: now,
       },
-    });
+    }));
 
     return NextResponse.json({ 
       profile: updatedProfile, 

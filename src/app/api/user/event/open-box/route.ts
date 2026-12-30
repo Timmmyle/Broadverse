@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
+import { eggTx } from "@/lib/dbLock";
 import { NextResponse } from "next/server";
 import { SHOP_ITEMS } from "@/lib/shopItems";
 
@@ -87,10 +88,10 @@ export async function POST() {
       updateData.eggs = { increment: coinsReward - BOX_COST };
     }
 
-    const updatedProfile = await prisma.user.update({
+    const updatedProfile = await eggTx("BOX", (tx) => tx.user.update({
       where: { id: user.id, eggs: { gte: BOX_COST } },
       data: updateData
-    });
+    }));
 
     return NextResponse.json({
       profile: updatedProfile,

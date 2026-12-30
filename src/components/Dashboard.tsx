@@ -1,6 +1,6 @@
 "use client";
 
-import { PAYMENTS_ENABLED } from "@/lib/features";
+import { PAYMENTS_ENABLED, isGameHidden } from "@/lib/features";
 import { wagerOptions } from "@/lib/economy";
 import React, { useState, useEffect, useRef } from "react";
 import { useAuth } from "./providers/AuthProvider";
@@ -109,6 +109,8 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
 
   // Game Options
   const [selectedGame, setSelectedGame] = useState<"TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF" | "BAI_GA">(initialGame || "CARO");
+  // Vào từ link riêng của một game đang ẩn thì vẫn hiện game đó
+  const showGame = (game: string) => !isGameHidden(game) || game === initialGame;
   const [selectedMode, setSelectedMode] = useState<"BOT" | "FRIEND" | "RANDOM">("BOT");
   const [botDifficulty, setBotDifficulty] = useState<"RANDOM" | "EASY" | "HARD">("EASY");
   const [matchWager, setMatchWager] = useState<number>(0);
@@ -1818,6 +1820,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                             <span>Gomoku</span>
                             <span className="text-[10px] text-emerald-400 font-normal">⚡ {gameActiveCounts.CARO} online</span>
                           </button>
+                          {showGame("BATTLESHIP") && (
                           <button
                             onClick={() => {
                               setSelectedGame("BATTLESHIP");
@@ -1828,6 +1831,8 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                             <span>Battleship</span>
                             <span className="text-[10px] text-emerald-400 font-normal">⚡ {gameActiveCounts.BATTLESHIP} online</span>
                           </button>
+                          )}
+                          {showGame("TIC_TAC_TOE") && (
                           <button
                             onClick={() => {
                               setSelectedGame("TIC_TAC_TOE");
@@ -1838,6 +1843,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                             <span>{lang === "vi" ? "Caro 3x3" : "Tic-Tac-Toe"}</span>
                             <span className="text-[10px] text-emerald-400 font-normal">⚡ {gameActiveCounts.TIC_TAC_TOE} online</span>
                           </button>
+                          )}
                           <button
                             onClick={() => {
                               setSelectedGame("BAU_CUA");
@@ -1868,13 +1874,14 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                               setSelectedGame("WEREWOLF");
                               setMatchWager(0);
                             }}
-                            className={`py-2 px-2 rounded-lg text-[12px] font-semibold transition border text-center relative overflow-hidden flex flex-col items-center justify-center ${selectedGame === "WEREWOLF" ? "border-purple-500 bg-purple-950/60 text-purple-300 shadow-[0_0_10px_rgba(168,85,247,0.3)]" : "border-purple-500/20 bg-[#1C1C18] text-[#F3E5AB]/80 hover:bg-[#1C1C18]/80 hover:text-white"}`}
+                            className={`order-first py-2 px-2 rounded-lg text-[12px] font-semibold transition border text-center relative overflow-hidden flex flex-col items-center justify-center ${selectedGame === "WEREWOLF" ? "border-purple-500 bg-purple-950/60 text-purple-300 shadow-[0_0_10px_rgba(168,85,247,0.3)]" : "border-purple-500/20 bg-[#1C1C18] text-[#F3E5AB]/80 hover:bg-[#1C1C18]/80 hover:text-white"}`}
                           >
                             <span className="relative z-10 flex items-center justify-center gap-1">
                               {lang === "vi" ? "Ma Sói 🐺" : "Werewolf 🐺"} <span className="text-[9px] bg-purple-600 text-white font-bold px-1 rounded">NEW</span>
                             </span>
                             <span className="text-[10px] text-emerald-400 font-normal relative z-10">⚡ {gameActiveCounts.WEREWOLF} online</span>
                           </button>
+                          {showGame("BAI_GA") && (
                           <button
                             onClick={() => {
                               setSelectedGame("BAI_GA");
@@ -1887,6 +1894,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                             </span>
                             <span className="text-[10px] text-emerald-400 font-normal relative z-10">⚡ {gameActiveCounts.BAI_GA} online</span>
                           </button>
+                          )}
                           <a
                             href="https://rift-class.vercel.app/"
                             target="_blank"
@@ -3445,6 +3453,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
               <div className="space-y-2">
                 {[
                   {
+                    game: "TIC_TAC_TOE",
                     name: "Caro 3x3",
                     tier: profile.rankTierTicTacToe || 1,
                     division: profile.rankDivisionTicTacToe || 3,
@@ -3452,6 +3461,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                     elo: profile.eloTicTacToe ?? 100,
                   },
                   {
+                    game: "CARO",
                     name: "Gomoku (Caro 5)",
                     tier: profile.rankTierCaro || 1,
                     division: profile.rankDivisionCaro || 3,
@@ -3459,6 +3469,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                     elo: profile.eloGomoku ?? 100,
                   },
                   {
+                    game: "BATTLESHIP",
                     name: "Battleship",
                     tier: profile.rankTierBattleship || 1,
                     division: profile.rankDivisionBattleship || 3,
@@ -3466,6 +3477,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                     elo: profile.eloBattleship ?? 100,
                   },
                   {
+                    game: "BAU_CUA",
                     name: "Bau Cua (Dice)",
                     tier: profile.rankTierBauCua || 1,
                     division: profile.rankDivisionBauCua || 3,
@@ -3473,13 +3485,14 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                     elo: profile.eloBauCua ?? 100,
                   },
                   {
+                    game: "O_AN_QUAN",
                     name: "O An Quan (Mancala)",
                     tier: (profile as any).rankTierOAnQuan || 1,
                     division: (profile as any).rankDivisionOAnQuan || 3,
                     points: (profile as any).rankPointsOAnQuan || 0,
                     elo: (profile as any).eloOAnQuan ?? 100,
                   },
-                ].map((gameRank, idx) => {
+                ].filter((gameRank) => showGame(gameRank.game)).map((gameRank, idx) => {
                   const r = getRankFromElo(gameRank.elo, lang);
                   const rpPercent = Math.min(100, Math.max(0, gameRank.points));
                   const colors = getRankCardColors(r.tier);
@@ -4041,9 +4054,9 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
             </h3>
             <p className="text-xs text-gray-300 mb-4">
               {lang === "vi" ? (
-                <>Nhập tên đăng nhập của người đã giới thiệu bạn để <strong className="text-[#FFD700]">cả 2 cùng nhận 200 Trứng Gà</strong>! 🥚</>
+                <>Nhập tên đăng nhập của người đã giới thiệu bạn để <strong className="text-[#FFD700]">cả 2 cùng nhận 50 Trứng Gà</strong> sau khi bạn chơi xong 3 trận online! 🥚</>
               ) : (
-                <>Enter the username of the referrer so <strong className="text-[#FFD700]">both receive 200 Eggs</strong>! 🥚</>
+                <>Enter the username of the referrer so <strong className="text-[#FFD700]">both receive 50 Eggs</strong> after you finish 3 online matches! 🥚</>
               )}
             </p>
             <input
@@ -4061,7 +4074,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
               {referralLoading ? (
                 <RefreshCw className="w-4 h-4 animate-spin" />
               ) : (
-                lang === "vi" ? "Xác Nhận Nhận 200 Trứng 🎁" : "Confirm Claim 200 Eggs 🎁"
+                lang === "vi" ? "Xác nhận người giới thiệu 🎁" : "Confirm Referrer 🎁"
               )}
             </button>
           </div>

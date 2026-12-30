@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
+import { eggTx } from "@/lib/dbLock";
 import { NextResponse } from "next/server";
 import { SHOP_ITEMS } from "@/lib/shopItems";
 import { checkAndUnlockAchievements } from "@/lib/progression";
@@ -47,13 +48,13 @@ export async function POST(req: Request) {
     }
 
     // Thực hiện trừ eggs và thêm vào danh sách sở hữu
-    const updatedProfile = await prisma.user.update({
+    const updatedProfile = await eggTx("SHOP", (tx) => tx.user.update({
       where: { id: user.id, eggs: { gte: actualPrice }, NOT: { purchasedItems: { has: itemId } } },
       data: {
         eggs: { decrement: actualPrice },
         purchasedItems: { push: itemId }
       }
-    });
+    }));
 
     // Quét thành tựu mới sau khi mua vật phẩm
     await checkAndUnlockAchievements(user.id, prisma);

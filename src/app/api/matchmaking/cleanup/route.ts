@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { refundStaleRooms } from "@/lib/roomRefund";
 import { cleanupInactiveGuestUsers } from "@/lib/userCleanup";
 import { NextResponse } from "next/server";
 import { isCronRequest } from "@/lib/serverAuth";
@@ -50,23 +51,8 @@ export async function GET(req: Request) {
     const roomsToDelete = finishedRooms.filter((r) => historyIds.has(r.id));
     const roomsToDeleteIds = roomsToDelete.map((r) => r.id);
 
-    // 3. Xóa các trận đấu bỏ hoang cũ hơn 30 phút (trạng thái WAITING hoặc PLAYING)
-    const thirtyMinutesAgo = new Date(Date.now() - 30 * 60 * 1000);
-    const abandonedRooms = await prisma.gameRoom.findMany({
-      where: {
-        status: {
-          in: ["WAITING", "PLAYING"],
-        },
-        createdAt: {
-          lt: thirtyMinutesAgo,
-        },
-      },
-      select: {
-        id: true,
-        createdAt: true,
-      },
-    });
-    const abandonedRoomIds = abandonedRooms.map((r) => r.id);
+    // 3. Hoàn cược rồi xóa các phòng không có hoạt động trong 30 phút
+    const abandonedRoomIds = await refundStaleRooms();
 
     // Ghi log giám sát trước khi xóa để đối chiếu lỗi
     if (roomsToDelete.length > 0) {
@@ -75,10 +61,10 @@ export async function GET(req: Request) {
         JSON.stringify(roomsToDelete)
       );
     }
-    if (abandonedRooms.length > 0) {
+    if (abandonedRoomIds.length > 0) {
       console.log(
-        "[CRON CLEANUP] Xóa các trận đấu bỏ hoang cũ hơn 30 phút (WAITING/PLAYING):",
-        JSON.stringify(abandonedRooms)
+        "[CRON CLEANUP] Hoàn cược và xóa các phòng bỏ dở quá 30 phút:",
+        JSON.stringify(abandonedRoomIds)
       );
     }
 

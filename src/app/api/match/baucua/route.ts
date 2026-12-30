@@ -161,7 +161,7 @@ export async function POST(req: Request) {
       // Cập nhật số dư coin của người chơi trong DB
       const result = await prisma.$transaction(async (tx) => {
         // Khóa rồi đọc lại phòng, để các lần đổi cược cùng lúc không hoàn Trứng nhiều lần
-        await lockRoom(tx, roomId);
+        await lockRoom(tx, roomId, "BAU_CUA");
         const freshRoom = await tx.gameRoom.findUniqueOrThrow({ where: { id: roomId } });
         const freshBoard = JSON.parse(freshRoom.board);
         if (freshBoard.status !== "BETTING") {
@@ -214,7 +214,7 @@ export async function POST(req: Request) {
       // Thực hiện toàn bộ logic ROLL trong 1 transaction duy nhất để tránh race condition khi đa tab/double click
       try {
         const result = await prisma.$transaction(async (tx) => {
-          await lockRoom(tx, roomId);
+          await lockRoom(tx, roomId, "BAU_CUA");
           const freshRoom = await tx.gameRoom.findUnique({
             where: { id: roomId }
           });
@@ -445,7 +445,7 @@ export async function POST(req: Request) {
     if (action === "LEAVE") {
       const updatedRoom = await prisma.$transaction(async (tx) => {
         // Khóa rồi đọc lại phòng, để bấm rời phòng nhiều lần không được hoàn cược nhiều lần
-        await lockRoom(tx, roomId);
+        await lockRoom(tx, roomId, "BAU_CUA");
         const room = await tx.gameRoom.findUniqueOrThrow({ where: { id: roomId } });
         const boardObj = JSON.parse(room.board);
         if (!boardObj.players?.some((p: any) => p.id === userId)) return room;

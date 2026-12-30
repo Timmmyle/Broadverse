@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { refundOpenRoomsOf } from "@/lib/roomRefund";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export interface CleanupResult {
@@ -76,6 +77,7 @@ export async function cleanupInactiveGuestUsers(daysThreshold: number = 7): Prom
     },
   });
 
+  await refundOpenRoomsOf(guestIds);
   await prisma.gameRoom.deleteMany({
     where: {
       OR: [

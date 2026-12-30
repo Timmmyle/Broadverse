@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
+import { eggTx } from "@/lib/dbLock";
 import { NextResponse } from "next/server";
 import { SHOP_ITEMS } from "@/lib/shopItems";
 
@@ -65,16 +66,16 @@ export async function POST(req: Request) {
     }
 
     // 5. Thực hiện khấu trừ eggs của người gửi và đẩy vật phẩm vào danh mục của người nhận
-    await prisma.$transaction([
-      prisma.user.update({
+    await eggTx("GIFT", async (tx) => {
+      await tx.user.update({
         where: { id: senderProfile.id, eggs: { gte: actualPrice } },
         data: { eggs: { decrement: actualPrice } }
-      }),
-      prisma.user.update({
+      });
+      await tx.user.update({
         where: { id: receiverProfile.id },
         data: { purchasedItems: { push: itemId } }
-      })
-    ]);
+      });
+    });
 
     // Trả về thông tin cập nhật của người gửi
     const updatedSender = await prisma.user.findUnique({

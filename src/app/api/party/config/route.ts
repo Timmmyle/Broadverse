@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { parseWager } from "@/lib/economy";
 
 export async function POST(req: Request) {
   try {
@@ -23,11 +24,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Chỉ trưởng nhóm mới có quyền thay đổi cấu hình tổ đội" }, { status: 403 });
     }
 
+    const nextGameType = gameType !== undefined ? gameType : party.gameType;
+    const nextWager = parseWager(nextGameType, wager !== undefined ? wager : party.wager);
+    if (nextWager === null) {
+      return NextResponse.json({ error: "Mức cược không hợp lệ" }, { status: 400 });
+    }
+
     const updated = await prisma.party.update({
       where: { id: party.id },
       data: {
-        gameType: gameType !== undefined ? gameType : party.gameType,
-        wager: wager !== undefined ? Number(wager) : party.wager
+        gameType: nextGameType,
+        wager: nextWager
       }
     });
 

@@ -1,10 +1,16 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { lockRoom, lockUser } from "@/lib/dbLock";
+import { PUBLIC_ROOM_INCLUDE } from "@/lib/roomView";
 import { calculateElo, calculateRankUpdate, addExp, addBattlePassExp } from "@/lib/progression";
 
 // Các linh vật trong Bầu Cua (1: bau, 2: cua, 3: tom, 4: ca, 5: ga, 6: nai)
 const ANIMALS = ["1", "2", "3", "4", "5", "6"];
+
+function sumBets(bets: Record<string, unknown> | undefined): number {
+  return Object.values(bets || {}).reduce<number>((total, bet) => total + (Number(bet) || 0), 0);
+}
 
 export async function POST(req: Request) {
   try {
@@ -25,12 +31,7 @@ export async function POST(req: Request) {
     // Lấy thông tin phòng đấu
     const room = await prisma.gameRoom.findUnique({
       where: { id: roomId },
-      include: {
-        playerX: true,
-        playerO: true,
-        player3: true,
-        player4: true,
-      }
+      include: PUBLIC_ROOM_INCLUDE
     });
 
     if (!room || room.gameType !== "BAU_CUA") {
@@ -58,7 +59,7 @@ export async function POST(req: Request) {
       player.ready = !player.ready;
 
       const updatedRoom = await prisma.gameRoom.update({
-        where: { id: roomId },
+        where: { id: roomId, board: room.board }, // chỉ ghi nếu chưa ai đổi bàn, tránh khôi phục cược cũ
         data: { board: JSON.stringify(boardObj) }
       });
 
@@ -74,6 +75,10 @@ export async function POST(req: Request) {
     if (action === "START") {
       if (room.playerXId !== userId) {
         return NextResponse.json({ error: "Chỉ chủ phòng mới có quyền bắt đầu" }, { status: 403 });
+      }
+
+      if (boardObj.status === "BETTING") {
+        return NextResponse.json({ error: "Ván đang trong thời gian đặt cược" }, { status: 400 });
       }
 
       // Đổi trạng thái sang PLAYING và bắt đầu cược
@@ -112,7 +117,7 @@ export async function POST(req: Request) {
       });
 
       const updatedRoom = await prisma.gameRoom.update({
-        where: { id: roomId },
+        where: { id: roomId, board: room.board }, // chỉ ghi nếu chưa ai đổi bàn, tránh khôi phục cược cũ
         data: {
           status: "PLAYING",
           board: JSON.stringify(boardObj)
@@ -128,7 +133,13 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "Không trong thời gian đặt cược" }, { status: 400 });
       }
 
-      const playerBets = data.bets; // { bau: 10, cua: 5... }
+      const playerBets = data?.bets; // { bau: 10, cua: 5... }
+      if (!playerBets || typeof playerBets !== "object") {
+        return NextResponse.json({ error: "Dữ liệu cược không hợp lệ" }, { status: 400 });
+      }
+      if (![room.playerXId, room.playerOId, room.player3Id, room.player4Id].includes(userId)) {
+        return NextResponse.json({ error: "Bạn không có trong phòng này" }, { status: 403 });
+      }
       
       // Kiểm tra tính hợp lệ của các linh vật cược
       let newTotalBet = 0;
@@ -136,10 +147,10 @@ export async function POST(req: Request) {
         if (!ANIMALS.includes(key)) {
           return NextResponse.json({ error: "Linh vật cược không hợp lệ" }, { status: 400 });
         }
-        if (typeof val !== "number" || val < 0) {
+        if (!Number.isSafeInteger(val) || (val as number) < 0) {
           return NextResponse.json({ error: "Số tiền cược không hợp lệ" }, { status: 400 });
         }
-        newTotalBet += val;
+        newTotalBet += val as number;
       }
 
       // Kiểm tra giới hạn cược của phòng
@@ -147,14 +158,19 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: `Vượt quá giới hạn cược của phòng (${boardObj.betLimit} Coin)` }, { status: 400 });
       }
 
-      // Lấy cược cũ của người chơi này
-      const oldBets = boardObj.bets[userId] || {};
-      const oldTotalBet = Object.values(oldBets).reduce((a: number, b: any) => a + (Number(b) || 0), 0) as number;
-
-      const netDifference = newTotalBet - oldTotalBet;
-
       // Cập nhật số dư coin của người chơi trong DB
       const result = await prisma.$transaction(async (tx) => {
+        // Khóa rồi đọc lại phòng, để các lần đổi cược cùng lúc không hoàn Trứng nhiều lần
+        await lockRoom(tx, roomId);
+        const freshRoom = await tx.gameRoom.findUniqueOrThrow({ where: { id: roomId } });
+        const freshBoard = JSON.parse(freshRoom.board);
+        if (freshBoard.status !== "BETTING") {
+          throw new Error("Không trong thời gian đặt cược");
+        }
+        const oldTotalBet = sumBets(freshBoard.bets?.[userId]);
+        const netDifference = newTotalBet - oldTotalBet;
+
+        await lockUser(tx, userId);
         const playerProfile = await tx.user.findUnique({
           where: { id: userId }
         });
@@ -175,12 +191,12 @@ export async function POST(req: Request) {
           }
         });
 
-        // Ghi cược mới vào boardObj
-        boardObj.bets[userId] = playerBets;
+        // Ghi cược mới vào bàn vừa đọc lại, không ghi đè cược của người khác
+        freshBoard.bets = { ...freshBoard.bets, [userId]: playerBets };
 
         const updatedRoom = await tx.gameRoom.update({
           where: { id: roomId },
-          data: { board: JSON.stringify(boardObj) }
+          data: { board: JSON.stringify(freshBoard) }
         });
 
         return { room: updatedRoom, eggs: updatedProfile.eggs };
@@ -198,6 +214,7 @@ export async function POST(req: Request) {
       // Thực hiện toàn bộ logic ROLL trong 1 transaction duy nhất để tránh race condition khi đa tab/double click
       try {
         const result = await prisma.$transaction(async (tx) => {
+          await lockRoom(tx, roomId);
           const freshRoom = await tx.gameRoom.findUnique({
             where: { id: roomId }
           });
@@ -372,6 +389,11 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "Chỉ chủ phòng mới có quyền bắt đầu ván mới" }, { status: 403 });
       }
 
+      // Đang cược mà mở ván mới sẽ xóa mất Trứng mọi người đã đặt
+      if (boardObj.status === "BETTING") {
+        return NextResponse.json({ error: "Ván đang trong thời gian đặt cược" }, { status: 400 });
+      }
+
       // Chuyển trực tiếp sang trạng thái đặt cược BETTING để game tự động lặp vòng chơi liên tục
       boardObj.status = "BETTING";
       boardObj.bets = {};
@@ -409,7 +431,7 @@ export async function POST(req: Request) {
       });
 
       const updatedRoom = await prisma.gameRoom.update({
-        where: { id: roomId },
+        where: { id: roomId, board: room.board }, // chỉ ghi nếu chưa ai đổi bàn, tránh khôi phục cược cũ
         data: {
           status: "PLAYING", // Trạng thái phòng game hoạt động
           board: JSON.stringify(boardObj)
@@ -421,59 +443,66 @@ export async function POST(req: Request) {
 
     // 7. Hành động: RỜI PHÒNG (LEAVE)
     if (action === "LEAVE") {
-      // Xóa người chơi khỏi danh sách players
-      const isHost = room.playerXId === userId;
-      boardObj.players = boardObj.players.filter((p: any) => p.id !== userId);
+      const updatedRoom = await prisma.$transaction(async (tx) => {
+        // Khóa rồi đọc lại phòng, để bấm rời phòng nhiều lần không được hoàn cược nhiều lần
+        await lockRoom(tx, roomId);
+        const room = await tx.gameRoom.findUniqueOrThrow({ where: { id: roomId } });
+        const boardObj = JSON.parse(room.board);
+        if (!boardObj.players?.some((p: any) => p.id === userId)) return room;
 
-      // Nếu đang trong thời gian cược, hoàn trả lại cược nếu có
-      if (boardObj.status === "BETTING" && boardObj.bets[userId]) {
-        const oldBets = boardObj.bets[userId] || {};
-        const oldTotalBet = Object.values(oldBets).reduce((a: number, b: any) => a + (Number(b) || 0), 0) as number;
-        
-        if (oldTotalBet > 0) {
-          await prisma.user.update({
-            where: { id: userId },
-            data: { eggs: { increment: oldTotalBet } }
-          });
-        }
-        delete boardObj.bets[userId];
-      }
+        // Xóa người chơi khỏi danh sách players
+        const isHost = room.playerXId === userId;
+        boardObj.players = boardObj.players.filter((p: any) => p.id !== userId);
 
-      let updateData: any = { board: JSON.stringify(boardObj) };
-
-      // Tìm cột cần xóa ID
-      let leaveField: "playerOId" | "player3Id" | "player4Id" | null = null;
-      if (room.playerOId === userId) leaveField = "playerOId";
-      else if (room.player3Id === userId) leaveField = "player3Id";
-      else if (room.player4Id === userId) leaveField = "player4Id";
-
-      if (leaveField) {
-        updateData[leaveField] = null;
-      }
-
-      if (isHost) {
-        // Tìm người chơi kế tiếp thay thế làm host (không phải bot)
-        const nextHost = boardObj.players.find((p: any) => !p.isBot);
-        if (nextHost) {
-          updateData.playerXId = nextHost.id;
-          // Tìm xem nextHost đang ở cột nào thì xóa cột đó
-          let nextHostField: "playerOId" | "player3Id" | "player4Id" | null = null;
-          if (room.playerOId === nextHost.id) nextHostField = "playerOId";
-          else if (room.player3Id === nextHost.id) nextHostField = "player3Id";
-          else if (room.player4Id === nextHost.id) nextHostField = "player4Id";
-
-          if (nextHostField) {
-            updateData[nextHostField] = null;
+        // Nếu đang trong thời gian cược, hoàn trả lại cược nếu có
+        if (boardObj.status === "BETTING" && boardObj.bets[userId]) {
+          const oldTotalBet = sumBets(boardObj.bets[userId]);
+          
+          if (oldTotalBet > 0) {
+            await tx.user.update({
+              where: { id: userId },
+              data: { eggs: { increment: oldTotalBet } }
+            });
           }
-        } else {
-          // Phòng không còn người chơi thực tế nào nữa -> Đóng phòng
-          updateData.status = "FINISHED";
+          delete boardObj.bets[userId];
         }
-      }
 
-      const updatedRoom = await prisma.gameRoom.update({
-        where: { id: roomId },
-        data: updateData
+        let updateData: any = { board: JSON.stringify(boardObj) };
+
+        // Tìm cột cần xóa ID
+        let leaveField: "playerOId" | "player3Id" | "player4Id" | null = null;
+        if (room.playerOId === userId) leaveField = "playerOId";
+        else if (room.player3Id === userId) leaveField = "player3Id";
+        else if (room.player4Id === userId) leaveField = "player4Id";
+
+        if (leaveField) {
+          updateData[leaveField] = null;
+        }
+
+        if (isHost) {
+          // Tìm người chơi kế tiếp thay thế làm host (không phải bot)
+          const nextHost = boardObj.players.find((p: any) => !p.isBot);
+          if (nextHost) {
+            updateData.playerXId = nextHost.id;
+            // Tìm xem nextHost đang ở cột nào thì xóa cột đó
+            let nextHostField: "playerOId" | "player3Id" | "player4Id" | null = null;
+            if (room.playerOId === nextHost.id) nextHostField = "playerOId";
+            else if (room.player3Id === nextHost.id) nextHostField = "player3Id";
+            else if (room.player4Id === nextHost.id) nextHostField = "player4Id";
+
+            if (nextHostField) {
+              updateData[nextHostField] = null;
+            }
+          } else {
+            // Phòng không còn người chơi thực tế nào nữa -> Đóng phòng
+            updateData.status = "FINISHED";
+          }
+        }
+
+        return await tx.gameRoom.update({
+          where: { id: roomId },
+          data: updateData
+        });
       });
 
       return NextResponse.json({ success: true, room: updatedRoom });
@@ -481,6 +510,9 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ error: "Hành động không hợp lệ" }, { status: 400 });
   } catch (error: any) {
+    if (error?.code === "P2025") {
+      return NextResponse.json({ error: "Phòng vừa thay đổi, vui lòng thử lại" }, { status: 409 });
+    }
     console.error("Lỗi API Bầu Cua:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

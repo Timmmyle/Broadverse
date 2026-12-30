@@ -4,6 +4,9 @@ import React, { useState, useEffect, useRef } from "react";
 import { useAuth } from "./providers/AuthProvider";
 import { useAlert } from "./providers/AlertProvider";
 import { createClient } from "@/lib/supabase/client";
+import { drawPayout, winnerPayout } from "@/lib/economy";
+import { PAYMENTS_ENABLED } from "@/lib/features";
+import { fetchRoomById, watchRoom } from "@/lib/roomSync";
 import { checkTicTacToeWin, checkCaroWin, isRenjuForbidden } from "@/lib/gameLogic";
 import { getTicTacToeBotMove, getCaroBotMove } from "@/lib/botAi";
 import { SHOP_ITEMS } from "@/lib/shopItems";
@@ -322,17 +325,9 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
       try {
         setLoading(true);
         // Lấy phòng cờ và nạp thông tin hai người chơi
-        const { data, error } = await supabase
-          .from("GameRoom")
-          .select(`
-            *,
-            playerX:User!GameRoom_playerXId_fkey(*),
-            playerO:User!GameRoom_playerOId_fkey(*)
-          `)
-          .eq("id", roomId)
-          .single();
+        const data = await fetchRoomById(roomId);
 
-        if (error || !data) {
+        if (!data) {
           setErrorMsg("Không tìm thấy phòng game này hoặc lỗi kết nối.");
         } else {
           setRoom(data);
@@ -353,61 +348,55 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
 
     fetchRoom();
 
-    // Đăng ký realtime lắng nghe thay đổi của GameRoom
+    // Đồng bộ phòng qua API server; kênh Realtime chỉ dùng để phát nước đi và emoji
+    // Bốn game dưới đây có màn hình riêng tự đồng bộ
+    const hasOwnSync = ["BATTLESHIP", "BAI_GA", "WEREWOLF", "BAU_CUA"].includes(gameType);
+    const stopWatching = hasOwnSync ? () => {} : watchRoom(roomId, (payload) => {
+      const updatedRoom = payload.new;
+      if (updatedRoom) {
+        // Nếu có đối thủ vừa mới tham gia (playerOId đổi từ null/undefined sang có ID)
+        // Ta cần gọi fetchRoom để lấy đầy đủ object profile đối thủ từ DB
+        const currentRoom = roomRef.current;
+        const opponentJoined = updatedRoom.playerOId && (!currentRoom || !currentRoom.playerOId);
+
+        if (opponentJoined) {
+          fetchRoom();
+          return;
+        }
+
+        setRoom((prevRoom: any) => {
+          if (!prevRoom) return null;
+
+          if (updatedRoom.board && updatedRoom.board !== prevRoom.board && (prevRoom.gameType === "CARO" || prevRoom.gameType === "TIC_TAC_TOE")) {
+            const lastMoveByOpponent = updatedRoom.turnPlayerId === profile.id;
+            if (lastMoveByOpponent) {
+              playMoveSFX();
+            }
+          }
+
+          // Ghép dữ liệu cập nhật thời gian thực vào state hiện tại
+          const newRoom = {
+            ...prevRoom,
+            ...updatedRoom,
+            playerX: prevRoom.playerX,
+            playerO: prevRoom.playerO
+          };
+
+          if (newRoom.status === "FINISHED" && prevRoom.status !== "FINISHED") {
+            setTimeout(() => showOnlineResult(newRoom), 0);
+          }
+
+          return newRoom;
+        });
+
+        // Đồng bộ xong -> xóa bỏ trạng thái optimistic tạm thời
+        setOptimisticBoard(null);
+        setOptimisticTurnId(null);
+      }
+    }, () => roomRef.current);
+
     const channel = supabase
       .channel(`room_${roomId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "GameRoom",
-          filter: `id=eq.${roomId}`,
-        },
-        (payload) => {
-          const updatedRoom = payload.new;
-          if (updatedRoom) {
-            // Nếu có đối thủ vừa mới tham gia (playerOId đổi từ null/undefined sang có ID)
-            // Ta cần gọi fetchRoom để lấy đầy đủ object profile đối thủ từ DB
-            const currentRoom = roomRef.current;
-            const opponentJoined = updatedRoom.playerOId && (!currentRoom || !currentRoom.playerOId);
-            
-            if (opponentJoined) {
-              fetchRoom();
-              return;
-            }
-
-            setRoom((prevRoom: any) => {
-              if (!prevRoom) return null;
-              
-              if (updatedRoom.board && updatedRoom.board !== prevRoom.board && (prevRoom.gameType === "CARO" || prevRoom.gameType === "TIC_TAC_TOE")) {
-                const lastMoveByOpponent = updatedRoom.turnPlayerId === profile.id;
-                if (lastMoveByOpponent) {
-                  playMoveSFX();
-                }
-              }
-              
-              // Ghép dữ liệu cập nhật thời gian thực vào state hiện tại
-              const newRoom = {
-                ...prevRoom,
-                ...updatedRoom,
-                playerX: prevRoom.playerX,
-                playerO: prevRoom.playerO
-              };
-              
-              if (newRoom.status === "FINISHED" && prevRoom.status !== "FINISHED") {
-                setTimeout(() => showOnlineResult(newRoom), 0);
-              }
-              
-              return newRoom;
-            });
-
-            // Đồng bộ xong -> xóa bỏ trạng thái optimistic tạm thời
-            setOptimisticBoard(null);
-            setOptimisticTurnId(null);
-          }
-        }
-      )
       .on(
         "broadcast",
         { event: "game_update" },
@@ -465,6 +454,7 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
     channelRef.current = channel;
 
     return () => {
+      stopWatching();
       supabase.removeChannel(channel);
       channelRef.current = null;
     };
@@ -639,32 +629,22 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
 
     // Ước tính phần thưởng nhận được (sẽ được sync lại sau khi fetch profile mới)
     const level = profile.level;
-    let coins = 0;
+    const coins =
+      outcome === "WIN" ? winnerPayout(finishedRoom) : outcome === "DRAW" ? drawPayout(finishedRoom) : 0;
     let exp = 0;
     
     if (outcome === "WIN") {
-      coins = 10 + 2 * level;
       exp = 5 + Math.round(level * 0.2);
     } else if (outcome === "LOSE") {
-      coins = Math.round(5 + 1.5 * level);
       exp = 2;
     } else {
       // DRAW
-      coins = Math.round(5 + 1.5 * level);
       exp = 2;
     }
 
-    // Áp dụng nhân hệ số cho tài khoản Premium (VIP): 2x EXP & 1.5x Coins
+    // Áp dụng nhân hệ số cho tài khoản Premium (VIP): 2x EXP
     if (profile.isPremium) {
-      coins = Math.round(coins * 1.5);
       exp = exp * 2;
-    }
-
-    // Cộng tiền cược thu hồi
-    if (outcome === "WIN") {
-      coins += finishedRoom.wager * 2;
-    } else if (outcome === "DRAW") {
-      coins += finishedRoom.wager;
     }
 
     // Trì hoãn 1.5s để người chơi thấy rõ nước đi cuối cùng trên bàn cờ
@@ -888,17 +868,11 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
 
       // Ước tính phần thưởng nhanh hiển thị trên client
       const level = profile.level;
-      let coins = outcome === "WIN" ? (10 + 2 * level) : Math.round(5 + 1.5 * level);
+      const coins = outcome === "WIN" ? winnerPayout(room) : outcome === "DRAW" ? drawPayout(room) : 0;
       let exp = outcome === "WIN" ? (5 + Math.round(level * 0.2)) : 2;
 
       if (profile.isPremium) {
-        coins = Math.round(coins * 1.5);
         exp = exp * 2;
-      }
-      if (outcome === "WIN") {
-        coins += room.wager * 2;
-      } else if (outcome === "DRAW") {
-        coins += room.wager;
       }
 
       setTimeout(() => {
@@ -1192,7 +1166,7 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
       </header>
 
       {/* MOCK AD TOP BANNER IN GAMEROOM */}
-      {profile && !profile.isPremium && (
+      {PAYMENTS_ENABLED && profile && !profile.isPremium && (
         <div className="w-full bg-gradient-to-r from-red-950/20 via-black/85 to-red-950/20 border-b border-red-500/10 text-center py-1.5 px-4 relative overflow-hidden group">
           <span className="absolute top-0.5 left-2 text-[4.5px] text-gray-600 uppercase font-mono">Sponsored Ad</span>
           <div className="flex items-center justify-center gap-3 flex-wrap">

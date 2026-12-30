@@ -12,6 +12,8 @@ import {
 import { validateNightAction, validateVoteAction } from "@/lib/werewolf/validator";
 import { serializeStateForPlayer } from "@/lib/werewolf/serializer";
 import { calculateRewards } from "@/lib/werewolf/reward";
+import { splitWerewolfPot } from "@/lib/economy";
+import { lockRoom } from "@/lib/dbLock";
 import { PHASE_DURATIONS } from "@/lib/werewolf/constants";
 
 // Bot generator templates
@@ -119,8 +121,21 @@ async function processLazyTicks(room: any, boardObj: any) {
       const { calculateRankUpdate } = await import("@/lib/progression");
       const roles = state.secret?.roles || {};
 
+      const didWin = (id: string) => (roles[id] === "WEREWOLF") === (state.winner === "WEREWOLF");
+      const humanWinnerIds = state.players.filter((p: any) => !p.isBot && didWin(p.id)).map((p: any) => p.id);
+      // Trận có bot luôn cược 0. Điều kiện này còn che các phòng tạo từ bản cũ.
+      const pot = humanCount === state.players.length ? splitWerewolfPot(room.wager, humanCount, humanWinnerIds) : {};
+
       // Apply ELO and Egg updates to real players in database using Prisma Transaction
       await prisma.$transaction(async (tx) => {
+        // Nhiều người cùng tải phòng lúc trận kết thúc: chỉ yêu cầu đầu tiên được trả thưởng
+        await lockRoom(tx, room.id);
+        const claimed = await tx.gameRoom.updateMany({
+          where: { id: room.id, status: "PLAYING" },
+          data: { status: "FINISHED" },
+        });
+        if (claimed.count === 0) return;
+
         for (const r of rewards) {
           if (r.playerId.startsWith("bot_")) {
             continue;
@@ -152,7 +167,7 @@ async function processLazyTicks(room: any, boardObj: any) {
               where: { id: r.playerId },
               data: {
                 eloWerewolf: newElo,
-                eggs: { increment: r.eggsGained },
+                eggs: { increment: pot[r.playerId] ?? 0 },
                 rankTierWerewolf: updatedRank.tier,
                 rankDivisionWerewolf: updatedRank.division,
                 rankPointsWerewolf: updatedRank.rankPoints,
@@ -189,7 +204,8 @@ async function processLazyTicks(room: any, boardObj: any) {
     const updatedRoom = await prisma.gameRoom.update({
       where: { id: room.id },
       data: {
-        status: state.status,
+        // Không ghi lại "PLAYING", tránh mở lại phòng vừa được yêu cầu khác kết thúc
+        ...(state.status === "FINISHED" ? { status: "FINISHED" } : {}),
         board: JSON.stringify(state),
         winnerId: state.winner === "WEREWOLF" ? 
           Object.keys(state.secret.roles).find(k => state.secret.roles[k] === "WEREWOLF") : null
@@ -296,16 +312,37 @@ export async function POST(req: Request) {
       if (!currentRoom.player3Id && !state.players[2].isBot) updateData.player3Id = state.players[2].id;
       if (!currentRoom.player4Id && !state.players[3].isBot) updateData.player4Id = state.players[3].id;
 
+      const hasBots = state.players.some((p: any) => p.isBot);
+      const humanIds = state.players.filter((p: any) => !p.isBot).map((p: any) => p.id);
+      if (hasBots) {
+        state.settings.bet = 0;
+        updateData.wager = 0;
+      }
+
       // Initialize game state (roles, phases, logs, first timer)
       state = initializeGame(state.players, state.settings);
 
       updateData.status = "PLAYING";
       updateData.board = JSON.stringify(state);
 
-      const updatedRoom = await prisma.gameRoom.update({
-        where: { id: roomId },
-        data: updateData
+      const updatedRoom = await prisma.$transaction(async (tx) => {
+        await lockRoom(tx, roomId);
+        const fresh = await tx.gameRoom.findUniqueOrThrow({ where: { id: roomId } });
+        // Có người vừa vào hoặc đổi trạng thái: bắt đầu lại để không bỏ sót người đã góp cược
+        if (fresh.status !== "WAITING" || fresh.board !== currentRoom.board) return null;
+
+        // Thiếu người nên có bot vào thay: trận không tính cược, hoàn lại Trứng đã khóa
+        if (hasBots && fresh.wager > 0) {
+          await tx.user.updateMany({
+            where: { id: { in: humanIds } },
+            data: { eggs: { increment: fresh.wager } },
+          });
+        }
+        return await tx.gameRoom.update({ where: { id: roomId }, data: updateData });
       });
+      if (!updatedRoom) {
+        return NextResponseServer.json({ error: "Phòng vừa thay đổi, vui lòng bấm bắt đầu lại" }, { status: 409 });
+      }
 
       const serialized = serializeStateForPlayer(state, userId);
       return NextResponseServer.json({ room: { ...updatedRoom, board: JSON.stringify(serialized) } });

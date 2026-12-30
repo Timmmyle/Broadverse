@@ -37,7 +37,7 @@ export async function POST() {
 
     // Khấu trừ Trứng và nâng cấp Premium tạm thời
     const updatedProfile = await prisma.user.update({
-      where: { id: user.id },
+      where: { id: user.id, isPremium: false, eggs: { gte: PREMIUM_COST } },
       data: {
         eggs: { decrement: PREMIUM_COST },
         isPremium: true,

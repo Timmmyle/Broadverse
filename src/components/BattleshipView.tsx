@@ -7,6 +7,8 @@ import {
   Coins, RotateCw, Shield, Target, Zap, HelpCircle, Eye
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { winnerPayout } from "@/lib/economy";
+import { fetchRoomById, watchRoom } from "@/lib/roomSync";
 import { 
   validateShipPlacement, checkBattleshipShot, BATTLESHIP_SHIPS_CONFIG, BattleshipShip 
 } from "@/lib/gameLogic";
@@ -111,6 +113,9 @@ export default function BattleshipView({ mode, details, profile, onBack, refresh
   // --- TRẠNG THÁI CHO CHẾ ĐỘ ONLINE (SUPABASE REALTIME) ---
   const [room, setRoom] = useState<any>(null);
   const roomRef = useRef<any>(null);
+  useEffect(() => {
+    roomRef.current = room;
+  }, [room]);
   const [myOnlineShips, setMyOnlineShips] = useState<BattleshipShip[]>([]);
 
   // Trạng thái Biểu cảm Emoji thời gian thực cho Battleship
@@ -338,17 +343,9 @@ export default function BattleshipView({ mode, details, profile, onBack, refresh
     const fetchRoom = async () => {
       try {
         setLoading(true);
-        const { data, error } = await supabase
-          .from("GameRoom")
-          .select(`
-            *,
-            playerX:User!GameRoom_playerXId_fkey(*),
-            playerO:User!GameRoom_playerOId_fkey(*)
-          `)
-          .eq("id", roomId)
-          .single();
+        const data = await fetchRoomById(roomId);
 
-        if (error || !data) {
+        if (!data) {
           setErrorMsg("Không tìm thấy phòng game này.");
         } else {
           setRoom(data);
@@ -390,76 +387,68 @@ export default function BattleshipView({ mode, details, profile, onBack, refresh
 
     fetchRoom();
 
-    // Đăng ký Realtime
+    // Đồng bộ phòng qua API server; kênh Realtime chỉ dùng để phát nước đi và emoji
+    const stopWatching = watchRoom(roomId, (payload) => {
+      const updatedRoom = payload.new;
+      if (updatedRoom) {
+        const currentRoom = roomRef.current;
+        const opponentJoined = updatedRoom.playerOId && (!currentRoom || !currentRoom.playerOId);
+
+        if (opponentJoined) {
+          fetchRoom();
+          return;
+        }
+
+        setRoom((prevRoom: any) => {
+          if (!prevRoom) return null;
+          const newRoom = {
+            ...prevRoom,
+            ...updatedRoom,
+            playerX: prevRoom.playerX,
+            playerO: prevRoom.playerO
+          };
+
+          const boardObj = JSON.parse(newRoom.board);
+          setPhase(boardObj.phase);
+
+          try {
+            const prevBoard = JSON.parse(prevRoom.board);
+            const nextBoard = JSON.parse(newRoom.board);
+            const isPlayerX = profile.id === newRoom.playerXId;
+
+            const prevMyShots = isPlayerX ? prevBoard.shotsX : prevBoard.shotsO;
+            const nextMyShots = isPlayerX ? nextBoard.shotsX : nextBoard.shotsO;
+
+            const prevOppShots = isPlayerX ? prevBoard.shotsO : prevBoard.shotsX;
+            const nextOppShots = isPlayerX ? nextBoard.shotsO : nextBoard.shotsX;
+
+            const prevRadarCount = isPlayerX ? (prevBoard.radarResultsX?.length || 0) : (prevBoard.radarResultsO?.length || 0);
+            const nextRadarCount = isPlayerX ? (nextBoard.radarResultsX?.length || 0) : (nextBoard.radarResultsO?.length || 0);
+
+            if (nextRadarCount > prevRadarCount) {
+              playMoveSFX("radar");
+            } else if (nextMyShots.length > prevMyShots.length) {
+              const lastShot = nextMyShots[nextMyShots.length - 1];
+              playMoveSFX(lastShot.hit ? "hit" : "miss");
+            } else if (nextOppShots.length > prevOppShots.length) {
+              const lastShot = nextOppShots[nextOppShots.length - 1];
+              playMoveSFX(lastShot.hit ? "hit" : "miss");
+            }
+          } catch (e) {
+            console.error("Lỗi so sánh board phát sfx:", e);
+          }
+
+          if (newRoom.status === "FINISHED" && prevRoom.status !== "FINISHED") {
+            showOnlineResult(newRoom);
+          }
+
+          return newRoom;
+        });
+      }
+    }, () => roomRef.current);
+
     const channel = supabase
       .channel(`room_${roomId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "GameRoom",
-          filter: `id=eq.${roomId}`,
-        },
-        (payload) => {
-          const updatedRoom = payload.new;
-          if (updatedRoom) {
-            const currentRoom = roomRef.current;
-            const opponentJoined = updatedRoom.playerOId && (!currentRoom || !currentRoom.playerOId);
-
-            if (opponentJoined) {
-              fetchRoom();
-              return;
-            }
-
-            setRoom((prevRoom: any) => {
-              if (!prevRoom) return null;
-              const newRoom = {
-                ...prevRoom,
-                ...updatedRoom,
-                playerX: prevRoom.playerX,
-                playerO: prevRoom.playerO
-              };
-              
-              const boardObj = JSON.parse(newRoom.board);
-              setPhase(boardObj.phase);
-
-              try {
-                const prevBoard = JSON.parse(prevRoom.board);
-                const nextBoard = JSON.parse(newRoom.board);
-                const isPlayerX = profile.id === newRoom.playerXId;
-                
-                const prevMyShots = isPlayerX ? prevBoard.shotsX : prevBoard.shotsO;
-                const nextMyShots = isPlayerX ? nextBoard.shotsX : nextBoard.shotsO;
-                
-                const prevOppShots = isPlayerX ? prevBoard.shotsO : prevBoard.shotsX;
-                const nextOppShots = isPlayerX ? nextBoard.shotsO : nextBoard.shotsX;
-
-                const prevRadarCount = isPlayerX ? (prevBoard.radarResultsX?.length || 0) : (prevBoard.radarResultsO?.length || 0);
-                const nextRadarCount = isPlayerX ? (nextBoard.radarResultsX?.length || 0) : (nextBoard.radarResultsO?.length || 0);
-
-                if (nextRadarCount > prevRadarCount) {
-                  playMoveSFX("radar");
-                } else if (nextMyShots.length > prevMyShots.length) {
-                  const lastShot = nextMyShots[nextMyShots.length - 1];
-                  playMoveSFX(lastShot.hit ? "hit" : "miss");
-                } else if (nextOppShots.length > prevOppShots.length) {
-                  const lastShot = nextOppShots[nextOppShots.length - 1];
-                  playMoveSFX(lastShot.hit ? "hit" : "miss");
-                }
-              } catch (e) {
-                console.error("Lỗi so sánh board phát sfx:", e);
-              }
-              
-              if (newRoom.status === "FINISHED" && prevRoom.status !== "FINISHED") {
-                showOnlineResult(newRoom);
-              }
-
-              return newRoom;
-            });
-          }
-        }
-      )
       .on(
         "broadcast",
         { event: "game_update" },
@@ -537,6 +526,7 @@ export default function BattleshipView({ mode, details, profile, onBack, refresh
     channelRef.current = channel;
 
     return () => {
+      stopWatching();
       supabase.removeChannel(channel);
       channelRef.current = null;
     };
@@ -551,7 +541,7 @@ export default function BattleshipView({ mode, details, profile, onBack, refresh
     const myLevel = profile.level;
     const wager = updatedRoom.wager || 0;
     
-    let coinsGained = outcome === "WIN" ? (10 + 2 * myLevel + wager * 2) : Math.round(5 + 1.5 * myLevel);
+    let coinsGained = outcome === "WIN" ? winnerPayout({ wager, playerOId: updatedRoom.playerOId }) : 0;
     let expGained = outcome === "WIN" ? (5 + Math.round(myLevel * 0.2)) : 2;
 
     if (outcome === "WIN") {

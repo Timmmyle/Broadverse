@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { isAdminRequest } from "@/lib/serverAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +62,10 @@ async function getActiveUserIds(start: Date, end: Date): Promise<Set<string>> {
 
 export async function GET(req: NextRequest) {
   try {
+    if (!(await isAdminRequest())) {
+      return NextResponse.json({ error: "Bạn không có quyền xem thống kê" }, { status: 403 });
+    }
+
     const { searchParams } = new URL(req.url);
     const range = searchParams.get("range") || "7days";
     const startDateParam = searchParams.get("startDate");
@@ -311,22 +316,6 @@ export async function GET(req: NextRequest) {
       }))
       .sort((a, b) => b.count - a.count);
 
-    const gmailAccounts = await prisma.user.findMany({
-      where: {
-        email: {
-          contains: "gmail.com",
-          mode: "insensitive"
-        }
-      },
-      select: {
-        username: true,
-        email: true
-      },
-      orderBy: {
-        createdAt: "desc"
-      }
-    });
-
     return NextResponse.json({
       overview: {
         totalUsers,
@@ -342,8 +331,7 @@ export async function GET(req: NextRequest) {
       },
       dailyStats,
       userComposition,
-      gamesByType,
-      gmailAccounts
+      gamesByType
     });
   } catch (error: any) {
     console.error("Lỗi API Analytics:", error);

@@ -48,7 +48,7 @@ export async function POST(req: Request) {
 
     // Thực hiện trừ eggs và thêm vào danh sách sở hữu
     const updatedProfile = await prisma.user.update({
-      where: { id: user.id },
+      where: { id: user.id, eggs: { gte: actualPrice }, NOT: { purchasedItems: { has: itemId } } },
       data: {
         eggs: { decrement: actualPrice },
         purchasedItems: { push: itemId }

@@ -1,6 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { winnerPayout, drawPayout } from "@/lib/economy";
+import { lockRoom } from "@/lib/dbLock";
+import { toClientRoom } from "@/lib/roomView";
 import { 
   checkTicTacToeWin, 
   checkCaroWin, 
@@ -15,31 +18,25 @@ import { addExp, calculateElo, addBattlePassExp, DailyMission, calculateRankUpda
 import { getTicTacToeBotMove, getCaroBotMove, getBattleshipBotMove } from "@/lib/botAi";
 
 // Công thức tính thưởng
-function calculateReward(outcome: "WIN" | "LOSE" | "DRAW", level: number, isPremium: boolean = false, wager: number = 0, isBot: boolean = false) {
+function calculateReward(outcome: "WIN" | "LOSE" | "DRAW", level: number, isPremium: boolean = false, isBot: boolean = false) {
   if (isBot) {
     return { coins: 0, exp: 0 };
   }
 
-  let coins = 0;
+  // Trận đấu không tự sinh Trứng: người thắng chỉ nhận tiền cược (xem lib/economy)
+  const coins = 0;
   let exp = 0;
 
   if (outcome === "WIN") {
-    coins = 20 + 2 * level;
     exp = 350 + 10 * level;
   } else {
     // LOSE hoặc DRAW
-    coins = Math.round(10 + 1 * level);
     exp = 120 + 5 * level;
   }
 
-  // Áp dụng x2 EXP và 1.5x Coins cho tài khoản Premium (VIP)
+  // Áp dụng x2 EXP cho tài khoản Premium (VIP)
   if (isPremium) {
-    coins = Math.round(coins * 1.5);
     exp = exp * 2;
-  }
-
-  if (wager === 0) {
-    coins = 0;
   }
 
   return { coins, exp };
@@ -79,6 +76,7 @@ export async function POST(req: Request) {
 
     // Chạy Transaction để khóa phòng và cập nhật nước đi
     const result = await prisma.$transaction(async (tx) => {
+      await lockRoom(tx, roomId);
       const room = await tx.gameRoom.findUnique({
         where: { id: roomId },
         include: {
@@ -89,6 +87,9 @@ export async function POST(req: Request) {
 
       if (!room) {
         throw new Error("Phòng game không tồn tại");
+      }
+      if (!["TIC_TAC_TOE", "CARO", "BATTLESHIP"].includes(room.gameType)) {
+        throw new Error("Trò chơi này không dùng API đánh cờ");
       }
 
       // --- GAME BATTLESHIP (TÀU CHIẾN) ---
@@ -332,7 +333,7 @@ export async function POST(req: Request) {
 
                       // Tính điểm thua cho Player
                       const player = room.playerX;
-                      const rewards = calculateReward("LOSE", player.level, player.isPremium, room.wager, room.playerOId === "bot");
+                      const rewards = calculateReward("LOSE", player.level, player.isPremium, room.playerOId === "bot");
                       const coinsGained = rewards.coins;
                       const newStats = addExp(player.level, player.exp, rewards.exp);
                       const currentElo = player.eloBattleship;
@@ -446,11 +447,11 @@ export async function POST(req: Request) {
             const winner = isPlayerX ? room.playerX : room.playerO!;
             const loser = isPlayerX ? room.playerO! : room.playerX;
 
-            const winnerRewards = calculateReward("WIN", winner.level, winner.isPremium, room.wager, room.playerOId === "bot");
-            const loserRewards = calculateReward("LOSE", loser.level, loser.isPremium, room.wager, room.playerOId === "bot");
+            const winnerRewards = calculateReward("WIN", winner.level, winner.isPremium, room.playerOId === "bot");
+            const loserRewards = calculateReward("LOSE", loser.level, loser.isPremium, room.playerOId === "bot");
 
-            const winnerCoinsGained = room.wager === 0 ? 0 : (winnerRewards.coins + room.wager * 2);
-            const loserCoinsGained = room.wager === 0 ? 0 : loserRewards.coins;
+            const winnerCoinsGained = winnerPayout(room);
+            const loserCoinsGained = loserRewards.coins;
 
             // Tiến trình EXP mới
             const winnerNewStats = addExp(winner.level, winner.exp, winnerRewards.exp);
@@ -594,7 +595,7 @@ export async function POST(req: Request) {
 
                       // Tính điểm thua cho Player
                       const player = room.playerX;
-                      const rewards = calculateReward("LOSE", player.level, player.isPremium, room.wager, room.playerOId === "bot");
+                      const rewards = calculateReward("LOSE", player.level, player.isPremium, room.playerOId === "bot");
                       const coinsGained = rewards.coins;
                       const newStats = addExp(player.level, player.exp, rewards.exp);
                       const currentElo = player.eloBattleship;
@@ -704,11 +705,11 @@ export async function POST(req: Request) {
             const winner = room.playerO!;
             const loser = room.playerX;
 
-            const winnerRewards = calculateReward("WIN", winner.level, winner.isPremium, room.wager, room.playerOId === "bot");
-            const loserRewards = calculateReward("LOSE", loser.level, loser.isPremium, room.wager, room.playerOId === "bot");
+            const winnerRewards = calculateReward("WIN", winner.level, winner.isPremium, room.playerOId === "bot");
+            const loserRewards = calculateReward("LOSE", loser.level, loser.isPremium, room.playerOId === "bot");
 
-            const winnerCoinsGained = room.wager === 0 ? 0 : (winnerRewards.coins + room.wager * 2);
-            const loserCoinsGained = room.wager === 0 ? 0 : loserRewards.coins;
+            const winnerCoinsGained = winnerPayout(room);
+            const loserCoinsGained = loserRewards.coins;
 
             const winnerNewStats = addExp(winner.level, winner.exp, winnerRewards.exp);
             const loserNewStats = addExp(loser.level, loser.exp, loserRewards.exp);
@@ -801,11 +802,11 @@ export async function POST(req: Request) {
           const winner = playerId === room.playerXId ? room.playerX : room.playerO!;
           const loser = playerId === room.playerXId ? room.playerO! : room.playerX;
 
-          const winnerRewards = calculateReward("WIN", winner.level, winner.isPremium, room.wager, room.playerOId === "bot");
-          const loserRewards = calculateReward("LOSE", loser.level, loser.isPremium, room.wager, room.playerOId === "bot");
+          const winnerRewards = calculateReward("WIN", winner.level, winner.isPremium, room.playerOId === "bot");
+          const loserRewards = calculateReward("LOSE", loser.level, loser.isPremium, room.playerOId === "bot");
 
-          const winnerCoinsGained = room.wager === 0 ? 0 : (winnerRewards.coins + room.wager * 2);
-          const loserCoinsGained = room.wager === 0 ? 0 : loserRewards.coins;
+          const winnerCoinsGained = winnerPayout(room);
+          const loserCoinsGained = loserRewards.coins;
 
           const winnerNewStats = addExp(winner.level, winner.exp, winnerRewards.exp);
           const loserNewStats = addExp(loser.level, loser.exp, loserRewards.exp);
@@ -899,11 +900,11 @@ export async function POST(req: Request) {
           const playerX = room.playerX;
           const playerO = room.playerO!;
 
-          const rewardsX = calculateReward("DRAW", playerX.level, playerX.isPremium, room.wager, room.playerOId === "bot");
-          const rewardsO = calculateReward("DRAW", playerO.level, playerO.isPremium, room.wager, room.playerOId === "bot");
+          const rewardsX = calculateReward("DRAW", playerX.level, playerX.isPremium, room.playerOId === "bot");
+          const rewardsO = calculateReward("DRAW", playerO.level, playerO.isPremium, room.playerOId === "bot");
 
-          const coinsGainedX = room.wager === 0 ? 0 : (rewardsX.coins + room.wager);
-          const coinsGainedO = room.wager === 0 ? 0 : (rewardsO.coins + room.wager);
+          const coinsGainedX = drawPayout(room);
+          const coinsGainedO = drawPayout(room);
 
           const newStatsX = addExp(playerX.level, playerX.exp, rewardsX.exp);
           const newStatsO = addExp(playerO.level, playerO.exp, rewardsO.exp);
@@ -1012,7 +1013,7 @@ export async function POST(req: Request) {
             if (botWon) {
               // Bot thắng -> Người chơi thua (playerX)
               const player = room.playerX;
-              const rewards = calculateReward("LOSE", player.level, player.isPremium, room.wager, room.playerOId === "bot");
+              const rewards = calculateReward("LOSE", player.level, player.isPremium, room.playerOId === "bot");
               const coinsGained = rewards.coins;
               const newStats = addExp(player.level, player.exp, rewards.exp);
               const isGomoku = room.gameType === "CARO";
@@ -1070,8 +1071,8 @@ export async function POST(req: Request) {
             } else if (botDraw) {
               // Hòa game
               const player = room.playerX;
-              const rewards = calculateReward("DRAW", player.level, player.isPremium, room.wager, room.playerOId === "bot");
-              const coinsGained = room.wager === 0 ? 0 : (rewards.coins + room.wager);
+              const rewards = calculateReward("DRAW", player.level, player.isPremium, room.playerOId === "bot");
+              const coinsGained = drawPayout(room);
               const newStats = addExp(player.level, player.exp, rewards.exp);
               const isGomoku = room.gameType === "CARO";
               const currentElo = isGomoku ? player.eloGomoku : player.eloTicTacToe;
@@ -1156,7 +1157,8 @@ export async function POST(req: Request) {
       { timeout: 15000, maxWait: 10000 }
     );
 
-    return NextResponse.json(result);
+    if (!result) throw new Error("Không thể xử lý nước đi");
+    return NextResponse.json({ ...result, room: toClientRoom(result.room, playerId) });
   } catch (error: any) {
     console.error("Lỗi đi nước cờ:", error);
     return NextResponse.json({ error: error.message }, { status: 400 });

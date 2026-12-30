@@ -11,6 +11,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
     }
 
+    // Khách ẩn danh phải liên kết email thật trước, nếu không ai cũng nhận được quà đăng ký
+    if (!user.email) {
+      return NextResponse.json({ error: "Hãy liên kết email hoặc Google để nhận thưởng" }, { status: 403 });
+    }
+
     const dbUser = await prisma.user.findUnique({
       where: { id: user.id },
     });
@@ -20,13 +25,13 @@ export async function POST(req: Request) {
     }
 
     // Check if user was already non-guest or already claimed bonus
-    if (!dbUser.isGuest && dbUser.purchasedItems.includes("frame_gold_pioneer")) {
+    if (dbUser.purchasedItems.includes("frame_gold_pioneer")) {
       return NextResponse.json({ error: "Bạn đã nhận thưởng đăng ký tài khoản rồi" }, { status: 400 });
     }
 
     // Convert guest to real user & grant bonus: 200 Eggs + Limited "Tân Thủ Hoàng Kim" Avatar Frame!
     const updatedUser = await prisma.user.update({
-      where: { id: dbUser.id },
+      where: { id: dbUser.id, NOT: { purchasedItems: { has: "frame_gold_pioneer" } } },
       data: {
         isGuest: false,
         eggs: { increment: 200 },

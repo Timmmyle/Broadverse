@@ -19,6 +19,10 @@ export async function POST() {
       return NextResponse.json({ error: "Không tìm thấy hồ sơ người chơi" }, { status: 404 });
     }
 
+    if (!user.email) {
+      return NextResponse.json({ error: "Hãy liên kết tài khoản trước khi nhận quà Discord" }, { status: 403 });
+    }
+
     if (profile.claimedDiscordReward) {
       return NextResponse.json({ error: "Bạn đã nhận phần thưởng này rồi!" }, { status: 400 });
     }
@@ -28,7 +32,7 @@ export async function POST() {
     const updatedPurchasedItems = Array.from(new Set([...profile.purchasedItems, discordSkinId]));
 
     const updatedProfile = await prisma.user.update({
-      where: { id: user.id },
+      where: { id: user.id, claimedDiscordReward: false },
       data: {
         eggs: { increment: 200 },
         claimedDiscordReward: true,

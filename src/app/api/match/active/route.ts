@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { toClientRoom } from "@/lib/roomView";
 
 export async function GET() {
   try {
@@ -23,7 +24,7 @@ export async function GET() {
       orderBy: { updatedAt: "desc" } // Lấy phòng cờ mới nhất nếu có nhiều phòng
     });
 
-    return NextResponse.json({ room: activeRoom });
+    return NextResponse.json({ room: activeRoom ? toClientRoom(activeRoom, user.id) : null });
   } catch (error: any) {
     console.error("Lỗi lấy trận đấu đang hoạt động:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });

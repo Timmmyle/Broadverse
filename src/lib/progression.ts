@@ -525,13 +525,16 @@ export async function checkAndUnlockAchievements(userId: string, prismaClient: a
       }
     }
 
-    await prismaClient.user.update({
-      where: { id: userId },
+    // Chỉ ghi nếu danh sách chưa bị yêu cầu khác thay đổi, để không thưởng trùng hoặc xóa mất dấu đã nhận.
+    // Nếu trượt, thành tựu sẽ được xét lại ở lần kiểm tra sau.
+    const claimed = await prismaClient.user.updateMany({
+      where: { id: userId, achievementsUnlocked: { equals: user.achievementsUnlocked } },
       data: {
         achievementsUnlocked: Array.from(unlocked),
         eggs: { increment: totalEggReward }
       }
     });
+    if (claimed.count === 0) return [];
   }
 
   return newlyUnlocked;

@@ -178,12 +178,3 @@ export const prisma = basePrisma.$extends({
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = basePrisma;
 }
-
-// Tự động cấu hình kích hoạt Supabase Realtime Replication cho các bảng cần thiết.
-if (typeof window === "undefined") {
-  basePrisma.$executeRawUnsafe('ALTER PUBLICATION supabase_realtime ADD TABLE "GameRoom";')
-    .catch(() => { /* Bỏ qua nếu đã được thêm từ trước */ });
-    
-  basePrisma.$executeRawUnsafe('ALTER PUBLICATION supabase_realtime ADD TABLE "MatchmakingQueue";')
-    .catch(() => { /* Bỏ qua nếu đã được thêm từ trước */ });
-}

@@ -67,7 +67,7 @@ export async function POST(req: Request) {
     // 5. Thực hiện khấu trừ eggs của người gửi và đẩy vật phẩm vào danh mục của người nhận
     await prisma.$transaction([
       prisma.user.update({
-        where: { id: senderProfile.id },
+        where: { id: senderProfile.id, eggs: { gte: actualPrice } },
         data: { eggs: { decrement: actualPrice } }
       }),
       prisma.user.update({

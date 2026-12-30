@@ -9,7 +9,6 @@ import { PHASE_DURATIONS } from "@/lib/werewolf/constants";
 import { initializeGame, moveToNextPhase, tickBots, addChatMessage } from "@/lib/werewolf/engine";
 import { serializeStateForPlayer } from "@/lib/werewolf/serializer";
 import { calculateRewards } from "@/lib/werewolf/reward";
-import { createClient } from "@/lib/supabase/client";
 
 interface WerewolfViewProps {
   mode: "BOT" | "FRIEND" | "RANDOM" | "LOCAL";
@@ -23,7 +22,6 @@ interface WerewolfViewProps {
 }
 
 export default function WerewolfView({ mode, details, profile, onBack, refreshProfile }: WerewolfViewProps) {
-  const supabase = createClient();
   const roomId = details.roomId;
 
   // State chính của game
@@ -454,7 +452,7 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
     }
   };
 
-  // --- ĐĂNG KÝ REALTIME VÀ POLLING ---
+  // --- ĐỒNG BỘ PHÒNG ---
   useEffect(() => {
     if (mode === "BOT") {
       startBotGame();
@@ -463,31 +461,20 @@ export default function WerewolfView({ mode, details, profile, onBack, refreshPr
 
     fetchRoomState(true);
 
-    // Supabase Realtime channel
-    const channel = supabase
-      .channel(`room_${roomId}`)
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "GameRoom", filter: `id=eq.${roomId}` },
-        async (payload: any) => {
-          const updatedRoom = payload.new;
-          const parsedState = JSON.parse(updatedRoom.board) as WerewolfState;
-          setGameState(parsedState);
-          refreshProfile();
-        }
-      )
-      .subscribe();
-
-    // Polling fallback
+    // Chỉ lấy dữ liệu qua API server, nơi vai của người khác đã được ẩn
     const interval = setInterval(() => {
       fetchRoomState(false);
-    }, 3500);
+    }, 2000);
 
     return () => {
-      supabase.removeChannel(channel);
       clearInterval(interval);
     };
   }, [roomId, mode]);
+
+  // Hết trận: cập nhật lại Trứng và hạng
+  useEffect(() => {
+    if (mode !== "BOT" && gameState?.status === "FINISHED") refreshProfile();
+  }, [mode, gameState?.status]);
 
   // --- LUỒNG BỘ ĐẾM GIỜ (TIMER COUNTDOWN) ---
   useEffect(() => {

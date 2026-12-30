@@ -9,6 +9,8 @@ import {
   DailyMission 
 } from "@/lib/progression";
 
+const RENJU_ONBOARD_MARK = "renju_onboard";
+
 export async function POST(req: Request) {
   try {
     const supabase = await createClient();
@@ -79,7 +81,7 @@ export async function POST(req: Request) {
       const nextDayIndex = dayIndex === 7 ? 1 : dayIndex + 1;
 
       const updated = await prisma.user.update({
-        where: { id: user.id },
+        where: { id: user.id, lastClaimedDaily: profile.lastClaimedDaily }, // chặn nhận trùng khi gọi cùng lúc
         data: {
           eggs: { increment: finalCoins },
           level: newStats.level,
@@ -106,7 +108,7 @@ export async function POST(req: Request) {
       }
 
       const updated = await prisma.user.update({
-        where: { id: user.id },
+        where: { id: user.id, eggs: { gte: 10 } },
         data: {
           eggs: { decrement: 10 },
           streakFreezes: { increment: 1 },
@@ -210,7 +212,7 @@ export async function POST(req: Request) {
       const newBPStats = addBattlePassExp(profile.battlePassLevel, profile.battlePassExp, bpReward);
 
       const updated = await prisma.user.update({
-        where: { id: user.id },
+        where: { id: user.id, dailyMissions: profile.dailyMissions }, // chặn nhận trùng khi gọi cùng lúc
         data: {
           eggs: { increment: mission.rewardCoins },
           level: newStats.level,
@@ -229,12 +231,18 @@ export async function POST(req: Request) {
 
     // 6. HOÀN THÀNH HƯỚNG DẪN RENJU
     if (action === "COMPLETE_RENJU_ONBOARD") {
-      const updated = await prisma.user.update({
-        where: { id: user.id },
+      // Lưu dấu vào bảng thành tựu có sẵn để chỉ thưởng một lần cho mỗi tài khoản
+      const claimed = await prisma.user.updateMany({
+        where: { id: user.id, NOT: { achievementsUnlocked: { has: RENJU_ONBOARD_MARK } } },
         data: {
           eggs: { increment: 100 },
+          achievementsUnlocked: { push: RENJU_ONBOARD_MARK },
         },
       });
+      if (claimed.count === 0) {
+        return NextResponse.json({ error: "Bạn đã nhận thưởng bài học này rồi!" }, { status: 400 });
+      }
+      const updated = await prisma.user.findUnique({ where: { id: user.id } });
 
       return NextResponse.json({
         profile: updated,
@@ -244,6 +252,9 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ error: "Hành động không hợp lệ" }, { status: 400 });
   } catch (error: any) {
+    if (error?.code === "P2025") {
+      return NextResponse.json({ error: "Phần thưởng đã được nhận hoặc bạn không đủ Trứng" }, { status: 409 });
+    }
     console.error("Lỗi API tiến trình:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

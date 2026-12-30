@@ -1,11 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import { cleanupInactiveGuestUsers } from "@/lib/userCleanup";
 import { NextResponse } from "next/server";
+import { isCronRequest } from "@/lib/serverAuth";
 
 export async function GET(req: Request) {
-  // Bảo mật cron-job bằng CRON_SECRET nếu được cấu hình
-  const authHeader = req.headers.get("authorization");
-  if (process.env.CRON_SECRET && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  // Bắt buộc có CRON_SECRET, vì API này xóa dữ liệu
+  if (!isCronRequest(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

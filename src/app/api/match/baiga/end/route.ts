@@ -43,6 +43,20 @@ export async function POST(req: Request) {
     const isOpponentBot = room.playerOId === "bot" || room.playerXId === "bot";
     const opponentId = isPlayerX ? room.playerOId : room.playerXId;
 
+    // Kết quả do client tự báo nên chỉ chấp nhận với bot, không dùng để xử thắng người thật
+    if (!isOpponentBot) {
+      return NextResponse.json({ error: "Trận với người chơi khác không tính hạng" }, { status: 400 });
+    }
+
+    // Giành quyền kết thúc phòng trước khi cộng điểm, để gọi trùng không được cộng hai lần
+    const claimed = await prisma.gameRoom.updateMany({
+      where: { id: roomId, status: { not: "FINISHED" } },
+      data: { status: "FINISHED" },
+    });
+    if (claimed.count === 0) {
+      return NextResponse.json({ error: "Room already finished" }, { status: 400 });
+    }
+
     // Lấy thông tin user
     const dbUser = await prisma.user.findUnique({
       where: { id: user.id },

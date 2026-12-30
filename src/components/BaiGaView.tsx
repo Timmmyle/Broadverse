@@ -46,7 +46,7 @@ import {
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import { useLanguage } from "@/lib/i18n";
-import { createClient } from "@/lib/supabase/client";
+import { fetchRoomById, watchRoom } from "@/lib/roomSync";
 import { QRCodeSVG } from "qrcode.react";
 import { sound } from "@/lib/sound";
 
@@ -69,7 +69,6 @@ interface CombatAnimationState {
 
 export default function BaiGaView({ mode, details, onBack, userProfile, refreshProfile, roomId: initialRoomId }: BaiGaViewProps) {
   const { lang } = useLanguage();
-  const supabase = createClient();
   const [roomId, setRoomId] = useState<string | undefined>(initialRoomId);
   const [roomData, setRoomData] = useState<any>(null);
   const isPlayer1 = roomId && roomData && userProfile
@@ -110,24 +109,14 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
     }
   };
 
-  const updateSpacesInDb = async (spaces: SpaceType[], isP1: boolean) => {
+  const updateSpacesInDb = async (spaces: SpaceType[]) => {
     if (!roomId || roomData?.status !== "WAITING") return;
     try {
-      let currentBoard: any = {};
-      if (roomData?.board) {
-        try {
-          currentBoard = JSON.parse(roomData.board);
-        } catch (e) {}
-      }
-      if (isP1) {
-        currentBoard.p1Spaces = spaces;
-      } else {
-        currentBoard.p2Spaces = spaces;
-      }
-      await supabase
-        .from("GameRoom")
-        .update({ board: JSON.stringify(currentBoard) })
-        .eq("id", roomId);
+      await fetch("/api/match/baiga/setup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ roomId, action: "SPACES", spaces }),
+      });
     } catch (e) {
       console.error("Lỗi cập nhật không gian cờ lên DB:", e);
     }
@@ -148,7 +137,7 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
       const isSame = dbP1Spaces.length === selectedSpacesP1.length &&
         selectedSpacesP1.every((val) => dbP1Spaces.includes(val));
       if (!isSame) {
-        updateSpacesInDb(selectedSpacesP1, true);
+        updateSpacesInDb(selectedSpacesP1);
       }
     }
   }, [selectedSpacesP1, isPlayer1, roomId, userProfile, roomData]);
@@ -168,26 +157,18 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
       const isSame = dbP2Spaces.length === selectedSpacesP2.length &&
         selectedSpacesP2.every((val) => dbP2Spaces.includes(val));
       if (!isSame) {
-        updateSpacesInDb(selectedSpacesP2, false);
+        updateSpacesInDb(selectedSpacesP2);
       }
     }
   }, [selectedSpacesP2, isPlayer1, roomId, userProfile, roomData]);
 
-  // Đăng ký Supabase Realtime để đồng bộ bàn đấu online
+  // Đồng bộ bàn đấu online qua API server
   useEffect(() => {
     if (!roomId) return;
 
     const fetchInitialRoom = async () => {
       try {
-        const { data } = await supabase
-          .from("GameRoom")
-          .select(`
-            *,
-            playerX:User!GameRoom_playerXId_fkey(*),
-            playerO:User!GameRoom_playerOId_fkey(*)
-          `)
-          .eq("id", roomId)
-          .single();
+        const data = await fetchRoomById(roomId);
         if (data) {
           setRoomData(data);
           if (data.board) {
@@ -209,50 +190,29 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
     };
     fetchInitialRoom();
 
-    const channel = supabase
-      .channel(`baiga_room_${roomId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "GameRoom",
-          filter: `id=eq.${roomId}`,
-        },
-        (payload) => {
-          const updatedRoom = payload.new;
-          if (updatedRoom) {
-            // Nếu có đối thủ vừa mới tham gia (playerOId đổi từ null/undefined sang có ID)
-            const opponentJoined = updatedRoom.playerOId && (!roomData || !roomData.playerOId);
-            if (opponentJoined) {
-              fetchInitialRoom();
-              return;
-            }
-            setRoomData(updatedRoom);
-            if (updatedRoom.board) {
-              try {
-                const parsed = JSON.parse(updatedRoom.board);
-                if (parsed && parsed.players) {
-                  setGameState(parsed);
-                  setGameStarted(true);
-                } else {
-                  // Chỉ cập nhật lựa chọn của đối thủ để tránh ghi đè giật lag
-                  if (isPlayer1) {
-                    if (parsed.p2Spaces) setSelectedSpacesP2(parsed.p2Spaces);
-                  } else {
-                    if (parsed.p1Spaces) setSelectedSpacesP1(parsed.p1Spaces);
-                  }
-                }
-              } catch (e) {}
-            }
-          }
-        }
-      )
-      .subscribe();
+    let lastTurnId: string | null = null;
+    return watchRoom(roomId, ({ new: updatedRoom }) => {
+      const myId = userProfile?.id;
+      // Đang trong lượt mình thì bàn cờ ở máy này mới nhất, không ghi đè bằng bản cũ trên server
+      const isEchoOfMyTurn = !!myId && lastTurnId === myId && updatedRoom.turnPlayerId === myId;
+      lastTurnId = updatedRoom.turnPlayerId;
 
-    return () => {
-      supabase.removeChannel(channel);
-    };
+      setRoomData(updatedRoom);
+      try {
+        const parsed = JSON.parse(updatedRoom.board);
+        if (parsed?.players) {
+          if (!isEchoOfMyTurn) {
+            setGameState(parsed);
+            setGameStarted(true);
+          }
+        } else if (updatedRoom.playerXId === myId) {
+          // Chỉ cập nhật lựa chọn của đối thủ để tránh ghi đè giật lag
+          if (parsed?.p2Spaces) setSelectedSpacesP2(parsed.p2Spaces);
+        } else if (parsed?.p1Spaces) {
+          setSelectedSpacesP1(parsed.p1Spaces);
+        }
+      } catch {}
+    });
   }, [roomId, userProfile]);
 
   // --- TRẠNG THÁI HIỂN THỊ CHI TIẾT CARD ---
@@ -313,10 +273,11 @@ export default function BaiGaView({ mode, details, onBack, userProfile, refreshP
           }
         } else if (roomData?.status === "WAITING" && isPlayer1) {
           // Hủy phòng nếu chủ phòng thoát khi chưa ai vào
-          await supabase
-            .from("GameRoom")
-            .update({ status: "FINISHED" })
-            .eq("id", roomId);
+          await fetch("/api/match/baiga/setup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ roomId, action: "CANCEL" }),
+          });
         }
       } catch (err) {
         console.error("Lỗi khi rời phòng:", err);

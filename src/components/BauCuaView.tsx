@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { createClient } from "@/lib/supabase/client";
 import { useAlert } from "./providers/AlertProvider";
 import { 
   ArrowLeft, Users, Trophy, Coins, RotateCcw, Swords, Plus, LogOut, Check, HelpCircle, Copy, Clock
@@ -30,7 +29,6 @@ interface BauCuaViewProps {
 }
 
 export default function BauCuaView({ mode, details, profile, onBack, refreshProfile }: BauCuaViewProps) {
-  const supabase = createClient();
   const { showAlert } = useAlert();
   const roomId = details.roomId;
 
@@ -101,30 +99,7 @@ export default function BauCuaView({ mode, details, profile, onBack, refreshProf
     fetchRoom();
   }, [roomId, profile.id]);
 
-  // 2. Đăng ký Supabase Realtime lắng nghe thay đổi của phòng (Chạy duy nhất 1 lần khi mount)
-  useEffect(() => {
-    if (!roomId) return;
-
-    const channel = supabase
-      .channel(`room_${roomId}`)
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "GameRoom", filter: `id=eq.${roomId}` },
-        async (payload: any) => {
-          const updatedRoom = payload.new;
-          updateRoomState(updatedRoom);
-          refreshProfile();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [roomId]);
-
-  // 2.5 Polling dự phòng (mỗi 3.5 giây) đề phòng kết nối WebSocket Realtime bị chặn hoặc đóng (Chạy duy nhất 1 lần khi mount)
+  // 2. Đồng bộ phòng qua API server mỗi 2 giây (Chạy duy nhất 1 lần khi mount)
   useEffect(() => {
     if (!roomId) return;
 
@@ -159,9 +134,9 @@ export default function BauCuaView({ mode, details, profile, onBack, refreshProf
           }
         }
       } catch (err) {
-        console.error("Lỗi polling dự phòng Bầu Cua:", err);
+        console.error("Lỗi đồng bộ phòng Bầu Cua:", err);
       }
-    }, 3500);
+    }, 2000);
 
     return () => clearInterval(interval);
   }, [roomId]);

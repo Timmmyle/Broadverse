@@ -1,6 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { lockRoom } from "@/lib/dbLock";
+import { toClientRoom } from "@/lib/roomView";
 
 export async function POST(req: Request) {
   try {
@@ -24,12 +26,12 @@ export async function POST(req: Request) {
 
     // Nếu người chơi chính là người tạo phòng, trả về phòng luôn
     if (room.playerXId === playerId) {
-      return NextResponse.json(room);
+      return NextResponse.json(toClientRoom(room, playerId));
     }
 
     // Nếu người chơi chính là người đã tham gia, trả về phòng luôn
     if (room.playerOId === playerId) {
-      return NextResponse.json(room);
+      return NextResponse.json(toClientRoom(room, playerId));
     }
 
     const isMultiplayerRoom = room.gameType === "BAU_CUA" || room.gameType === "WEREWOLF";
@@ -37,7 +39,7 @@ export async function POST(req: Request) {
     // Kiểm tra xem đã có trong phòng chưa
     if (isMultiplayerRoom) {
       if (room.playerOId === playerId || room.player3Id === playerId || room.player4Id === playerId) {
-        return NextResponse.json(room);
+        return NextResponse.json(toClientRoom(room, playerId));
       }
       // Nếu phòng đã đầy hoặc không ở trạng thái WAITING
       const isFull = room.playerOId && room.player3Id && room.player4Id;
@@ -69,11 +71,21 @@ export async function POST(req: Request) {
 
     // Thực hiện transaction: Khóa eggs người tham gia, gán vào playerO, đổi status thành PLAYING và random lượt đi đầu (nếu không phải Bầu Cua)
     const updatedRoom = await prisma.$transaction(async (tx) => {
+      // Đọc lại sau khi khóa, để hai người vào cùng lúc không chiếm chung một chỗ
+      await lockRoom(tx, roomId);
+      const room = await tx.gameRoom.findUniqueOrThrow({ where: { id: roomId } });
+      const alreadyIn = [room.playerXId, room.playerOId, room.player3Id, room.player4Id].includes(playerId);
+      if (alreadyIn) return room;
+      if (room.status !== "WAITING" || (!isMultiplayerRoom && room.playerOId)) {
+        throw new Error("Phòng game này đã đầy hoặc không còn khả dụng");
+      }
+
       if (room.gameType !== "BAU_CUA" && room.wager > 0) {
-        await tx.user.update({
-          where: { id: playerId },
+        const paid = await tx.user.updateMany({
+          where: { id: playerId, eggs: { gte: room.wager } },
           data: { eggs: { decrement: room.wager } },
         });
+        if (paid.count === 0) throw new Error("Bạn không đủ Trứng để tham gia mức cược của phòng này");
       }
 
       if (isMultiplayerRoom) {
@@ -139,7 +151,7 @@ export async function POST(req: Request) {
       }
     });
 
-    return NextResponse.json(updatedRoom);
+    return NextResponse.json(toClientRoom(updatedRoom, playerId));
   } catch (error: any) {
     console.error("Lỗi tham gia phòng bạn bè:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });

@@ -26,12 +26,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Room not found or invalid" }, { status: 404 });
     }
 
+    const playerIds = [room.playerXId, room.playerOId];
+    if (!playerIds.includes(user.id)) {
+      return NextResponse.json({ error: "Bạn không tham gia phòng này" }, { status: 403 });
+    }
+    if (room.status === "FINISHED") {
+      return NextResponse.json({ error: "Trận đấu đã kết thúc" }, { status: 400 });
+    }
+
     // Cập nhật board state
     const updatedRoom = await prisma.gameRoom.update({
       where: { id: roomId },
       data: {
         board: gameState,
-        turnPlayerId: turnPlayerId || null,
+        turnPlayerId: playerIds.includes(turnPlayerId) ? turnPlayerId : null,
       },
     });
 

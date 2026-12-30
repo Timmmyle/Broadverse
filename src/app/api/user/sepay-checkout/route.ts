@@ -1,9 +1,14 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { PAYMENTS_ENABLED } from "@/lib/features";
 import { SePayPgClient } from "sepay-pg-node";
 
 export async function POST(req: Request) {
+  if (!PAYMENTS_ENABLED) {
+    return NextResponse.json({ error: "Thanh toán đang tạm đóng" }, { status: 503 });
+  }
+
   try {
     const supabase = await createClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
@@ -24,15 +29,12 @@ export async function POST(req: Request) {
     }
 
     // Khởi tạo SePay PG Client
-    const merchantId = process.env.SEPAY_MERCHANT_ID || "SP-TEST-LA27B439";
-    const secretKey = process.env.SEPAY_SECRET_KEY || "spsk_test_J38k4BQgZ9z87NLa64paj69tYLspoAEY";
+    const merchantId = process.env.SEPAY_MERCHANT_ID;
+    const secretKey = process.env.SEPAY_SECRET_KEY;
     const env = (process.env.SEPAY_ENV || "sandbox") as "sandbox" | "production";
-
-    console.log("=== SEPAY CHECKOUT INITIALIZATION ===");
-    console.log("Env:", env);
-    console.log("Merchant ID:", merchantId);
-    console.log("Secret Key Start:", secretKey ? secretKey.substring(0, 15) : "undefined");
-    console.log("=====================================");
+    if (!merchantId || !secretKey) {
+      throw new Error("Chưa cấu hình cổng thanh toán SePay");
+    }
 
     const client = new SePayPgClient({
       env,

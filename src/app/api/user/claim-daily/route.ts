@@ -38,7 +38,7 @@ export async function POST() {
     const rewardCoins = profile.isPremium ? 50 : 10;
 
     const updatedProfile = await prisma.user.update({
-      where: { id: user.id },
+      where: { id: user.id, lastClaimedDaily: profile.lastClaimedDaily }, // chặn nhận trùng khi gọi cùng lúc
       data: {
         eggs: { increment: rewardCoins },
         lastClaimedDaily: now,
@@ -51,6 +51,9 @@ export async function POST() {
       message: `Điểm danh thành công! Nhận ${rewardCoins} Trứng.` 
     });
   } catch (error: any) {
+    if (error?.code === "P2025") {
+      return NextResponse.json({ error: "Bạn đã nhận quà điểm danh hôm nay rồi!" }, { status: 409 });
+    }
     console.error("Lỗi điểm danh:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

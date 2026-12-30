@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { parseWager } from "@/lib/economy";
 
 export async function POST(req: Request) {
   try {
@@ -18,14 +19,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Loại game không hợp lệ" }, { status: 400 });
     }
 
-    const numericWager = Number(wager) || 0;
+    const numericWager = parseWager(gameType, wager);
+    if (numericWager === null) {
+      return NextResponse.json({ error: "Mức cược không hợp lệ" }, { status: 400 });
+    }
 
     // Kiểm tra số dư coin của người tạo phòng
     const profile = await prisma.user.findUnique({
       where: { id: creatorId },
     });
 
-    if (!profile || (gameType !== "BAU_CUA" && gameType !== "WEREWOLF" && profile.eggs < numericWager)) {
+    if (!profile || (gameType !== "BAU_CUA" && profile.eggs < numericWager)) {
       return NextResponse.json({ error: "Bạn không đủ Trứng để thiết lập mức cược này" }, { status: 400 });
     }
 
@@ -113,10 +117,11 @@ export async function POST(req: Request) {
     // Thực hiện trong Transaction: Khóa eggs (nếu không phải Bầu Cua) và tạo phòng
     const room = await prisma.$transaction(async (tx) => {
       if (numericWager > 0 && gameType !== "BAU_CUA") {
-        await tx.user.update({
-          where: { id: creatorId },
+        const paid = await tx.user.updateMany({
+          where: { id: creatorId, eggs: { gte: numericWager } },
           data: { eggs: { decrement: numericWager } },
         });
+        if (paid.count === 0) throw new Error("Bạn không đủ Trứng để thiết lập mức cược này");
       }
 
       return await tx.gameRoom.create({

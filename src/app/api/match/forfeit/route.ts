@@ -1,33 +1,30 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { winnerPayout } from "@/lib/economy";
+import { lockRoom } from "@/lib/dbLock";
+import { toClientRoom } from "@/lib/roomView";
 import { addExp, calculateElo, addBattlePassExp, DailyMission, calculateRankUpdate } from "@/lib/progression";
 
 // Công thức tính thưởng
-function calculateReward(outcome: "WIN" | "LOSE", level: number, isPremium: boolean = false, wager: number = 0, isBot: boolean = false) {
+function calculateReward(outcome: "WIN" | "LOSE", level: number, isPremium: boolean = false, isBot: boolean = false) {
   if (isBot) {
     return { coins: 0, exp: 0 };
   }
 
-  let coins = 0;
+  // Trận đấu không tự sinh Trứng: người thắng chỉ nhận tiền cược (xem lib/economy)
+  const coins = 0;
   let exp = 0;
 
   if (outcome === "WIN") {
-    coins = 20 + 2 * level;
     exp = 350 + 10 * level;
   } else {
-    coins = Math.round(10 + 1 * level);
     exp = 120 + 5 * level;
   }
 
-  // Áp dụng x2 EXP và 1.5x Coins cho tài khoản Premium (VIP)
+  // Áp dụng x2 EXP cho tài khoản Premium (VIP)
   if (isPremium) {
-    coins = Math.round(coins * 1.5);
     exp = exp * 2;
-  }
-
-  if (wager === 0) {
-    coins = 0;
   }
 
   return { coins, exp };
@@ -66,6 +63,7 @@ export async function POST(req: Request) {
     const { roomId, action } = await req.json(); // action: "SURRENDER" hoặc "CLAIM_TIMEOUT"
 
     const result = await prisma.$transaction(async (tx) => {
+      await lockRoom(tx, roomId);
       const room = await tx.gameRoom.findUnique({
         where: { id: roomId },
         include: {
@@ -76,6 +74,11 @@ export async function POST(req: Request) {
 
       if (!room) {
         throw new Error("Phòng game không tồn tại");
+      }
+
+      // Bầu Cua và Ma Sói tính thưởng riêng, wager ở đó không phải tiền cược tay đôi
+      if (room.gameType === "BAU_CUA" || room.gameType === "WEREWOLF") {
+        throw new Error("Trò chơi này không hỗ trợ đầu hàng");
       }
 
       if (room.status !== "PLAYING") {
@@ -96,6 +99,10 @@ export async function POST(req: Request) {
         loserId = playerId;
         winnerId = isPlayerX ? room.playerOId! : room.playerXId;
       } else if (action === "CLAIM_TIMEOUT") {
+        // Chỉ xử thua khi đang đến lượt đối thủ, không cho tự treo máy rồi nhận thắng
+        if (!room.turnPlayerId || room.turnPlayerId === playerId) {
+          throw new Error("Đang là lượt của bạn, không thể xử thua đối thủ");
+        }
         const secondsSinceLastUpdate = (Date.now() - new Date(room.updatedAt).getTime()) / 1000;
         if (secondsSinceLastUpdate < 55) {
           throw new Error("Chưa đủ thời gian 60 giây để xử thua đối thủ");
@@ -110,11 +117,11 @@ export async function POST(req: Request) {
       const loser = loserId === room.playerXId ? room.playerX : room.playerO!;
 
       // Tính thưởng
-      const winnerRewards = calculateReward("WIN", winner.level, winner.isPremium, room.wager, room.playerOId === "bot");
-      const loserRewards = calculateReward("LOSE", loser.level, loser.isPremium, room.wager, room.playerOId === "bot");
+      const winnerRewards = calculateReward("WIN", winner.level, winner.isPremium, room.playerOId === "bot");
+      const loserRewards = calculateReward("LOSE", loser.level, loser.isPremium, room.playerOId === "bot");
 
-      const winnerCoinsGained = room.wager === 0 ? 0 : (winnerRewards.coins + room.wager * 2);
-      const loserCoinsGained = room.wager === 0 ? 0 : loserRewards.coins;
+      const winnerCoinsGained = winnerPayout(room);
+      const loserCoinsGained = loserRewards.coins;
 
       // Cộng EXP mới
       const winnerNewStats = addExp(winner.level, winner.exp, winnerRewards.exp);
@@ -242,7 +249,7 @@ export async function POST(req: Request) {
       };
     }, { timeout: 15000, maxWait: 10000 });
 
-    return NextResponse.json(result);
+    return NextResponse.json({ ...result, room: toClientRoom(result.room, playerId) });
   } catch (error: any) {
     console.error("Lỗi xử phạt đầu hàng/AFK:", error);
     return NextResponse.json({ error: error.message }, { status: 400 });

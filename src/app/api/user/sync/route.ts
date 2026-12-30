@@ -50,8 +50,9 @@ export async function POST() {
         const startingSkinId = "skin_samurai";
         const updatedPurchasedItems = Array.from(new Set([...profile.purchasedItems, startingSkinId]));
 
-        profile = await prisma.user.update({
-          where: { id: user.id },
+        // Điều kiện isGuest để đồng bộ hai lần cùng lúc không được tặng hai lần
+        await prisma.user.updateMany({
+          where: { id: user.id, isGuest: true },
           data: {
             isGuest: false,
             email: user.email,
@@ -60,6 +61,7 @@ export async function POST() {
             equippedChickenSkin: startingSkinId, // Tự động trang bị skin Gà Samurai
           },
         });
+        profile = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
       } else {
         // Cập nhật lastActiveAt để đánh dấu người dùng vẫn đang hoạt động
         const updateData: any = { lastActiveAt: new Date() };

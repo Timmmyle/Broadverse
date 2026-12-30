@@ -1,6 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { parseWager } from "@/lib/economy";
+import { toClientRoom } from "@/lib/roomView";
 import { initializeGame } from "@/lib/werewolf/engine";
 
 export async function POST(req: Request) {
@@ -19,7 +21,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Loại game không hợp lệ" }, { status: 400 });
     }
 
-    const numericWager = Number(wager) || 0;
+    const requestedWager = parseWager(gameType, wager);
+    if (requestedWager === null) {
+      return NextResponse.json({ error: "Mức cược không hợp lệ" }, { status: 400 });
+    }
+    // Bot không góp Trứng nên trận có bot luôn cược 0 (Bầu Cua chơi với nhà cái, wager chỉ là giới hạn)
+    const numericWager = forceBot && gameType !== "BAU_CUA" ? 0 : requestedWager;
 
     // --- LOGIC GHÉP TRẬN CHO MA SÓI (WEREWOLF) ---
     if (gameType === "WEREWOLF") {
@@ -38,7 +45,7 @@ export async function POST(req: Request) {
       });
 
       if (activeRoom) {
-        return NextResponse.json({ matched: true, room: activeRoom });
+        return NextResponse.json({ matched: true, room: toClientRoom(activeRoom, userId) });
       }
 
       // 2. Lấy thông tin user hiện tại để kiểm tra eggs và level
@@ -374,7 +381,7 @@ export async function POST(req: Request) {
         }
       });
 
-      return NextResponse.json(result);
+      return NextResponse.json("room" in result && result.room ? { ...result, room: toClientRoom(result.room, userId) } : result);
     }
 
     // --- LOGIC GHÉP TRẬN CHO BẦU CUA TÔM CÁ (Hỗ trợ 4 người chơi) ---
@@ -394,7 +401,7 @@ export async function POST(req: Request) {
       });
 
       if (activeRoom) {
-        return NextResponse.json({ matched: true, room: activeRoom });
+        return NextResponse.json({ matched: true, room: toClientRoom(activeRoom, userId) });
       }
 
       // 2. Lấy hồ sơ người chơi
@@ -469,7 +476,7 @@ export async function POST(req: Request) {
             });
           });
 
-          return NextResponse.json({ matched: true, room: updatedRoom });
+          return NextResponse.json({ matched: true, room: toClientRoom(updatedRoom, userId) });
         } catch (err: any) {
           if (err.message === "ROOM_CLOSED" || err.message === "ROOM_FULL") {
             // Thử lại hoặc chạy tiếp để tạo phòng mới
@@ -506,7 +513,7 @@ export async function POST(req: Request) {
         }
       });
 
-      return NextResponse.json({ matched: true, room: newRoom });
+      return NextResponse.json({ matched: true, room: toClientRoom(newRoom, userId) });
     }
 
     // Kiểm tra xem người chơi đã có phòng đấu mới tạo nào đang hoạt động không
@@ -523,7 +530,7 @@ export async function POST(req: Request) {
     });
 
     if (activeRoom) {
-      return NextResponse.json({ matched: true, room: activeRoom });
+      return NextResponse.json({ matched: true, room: toClientRoom(activeRoom, userId) });
     }
 
     // Lấy thông tin user hiện tại để kiểm tra eggs và level
@@ -613,7 +620,7 @@ export async function POST(req: Request) {
         },
       });
 
-      return NextResponse.json({ matched: true, room });
+      return NextResponse.json({ matched: true, room: toClientRoom(room, userId) });
     }
 
     // Chạy Transaction để tránh race condition khi hai người cùng ghép trận một lúc
@@ -753,7 +760,7 @@ export async function POST(req: Request) {
       }
     });
 
-    return NextResponse.json(result);
+    return NextResponse.json("room" in result && result.room ? { ...result, room: toClientRoom(result.room, userId) } : result);
   } catch (error: any) {
     if (error.message === "RETRY_MATCHMAKING" || error.code === "P2025") {
       // Gợi ý gọi ghép trận lại (client tự động gọi lại)

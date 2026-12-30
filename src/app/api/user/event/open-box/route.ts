@@ -77,18 +77,18 @@ export async function POST() {
         // Đã sở hữu -> hoàn lại 120 Trứng
         coinsReward = 120;
         rewardMessage = `Bạn mở ra [${itemReward?.name}] nhưng đã sở hữu rồi! Hệ thống đền bù cho bạn ${coinsReward} Trứng.`;
-        updateData.eggs = { increment: coinsReward };
+        updateData.eggs = { increment: coinsReward - BOX_COST };
       } else {
         rewardMessage = `Chúc mừng! Bạn đã mở ra vật phẩm sự kiện độc quyền: [${itemReward?.name}]!`;
         updateData.purchasedItems = { push: rewardItemId };
       }
     } else {
       rewardMessage = `Tuyệt vời! Bạn nhận được phần quà Trứng may mắn: +${coinsReward} Trứng!`;
-      updateData.eggs = { increment: coinsReward };
+      updateData.eggs = { increment: coinsReward - BOX_COST };
     }
 
     const updatedProfile = await prisma.user.update({
-      where: { id: user.id },
+      where: { id: user.id, eggs: { gte: BOX_COST } },
       data: updateData
     });
 

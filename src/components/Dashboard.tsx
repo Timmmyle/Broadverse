@@ -1,5 +1,7 @@
 "use client";
 
+import { PAYMENTS_ENABLED } from "@/lib/features";
+import { wagerOptions } from "@/lib/economy";
 import React, { useState, useEffect, useRef } from "react";
 import { useAuth } from "./providers/AuthProvider";
 import { useAlert } from "./providers/AlertProvider";
@@ -11,7 +13,6 @@ import {
   CreditCard, Calendar, Gift, Volume2, Smile, Flame, ShieldAlert, Award, Star, Eye, UserPlus, Link2, Users,
   Crown, Music, Flag, Dice5, Lock, ChevronLeft, Gamepad2, Mail, ExternalLink
 } from "lucide-react";
-import { QRCodeSVG } from "qrcode.react";
 import { getExpNeededForLevel, DailyMission, getRankFromElo, getRankFromDb, ACHIEVEMENTS } from "@/lib/progression";
 import confetti from "canvas-confetti";
 import OnlineActivityBar from "./OnlineActivityBar";
@@ -53,11 +54,6 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
   const [shopCategory, setShopCategory] = useState<"ALL" | "SYMBOL" | "FRAME" | "THEME" | "SFX" | "EMOJI" | "SKIN">("ALL");
 
   // Trạng thái nạp tiền bằng VietQR động
-  const [showTopupModal, setShowTopupModal] = useState(false);
-  const [selectedTopupPackage, setSelectedTopupPackage] = useState<string>("package_20k");
-  const [topupPaying, setTopupPaying] = useState(false);
-  const [topupSuccess, setTopupSuccess] = useState(false);
-  const [topupError, setTopupError] = useState("");
 
   // Trạng thái tặng quà
   const [showGiftModal, setShowGiftModal] = useState(false);
@@ -68,7 +64,6 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
   const [giftError, setGiftError] = useState("");
 
   const [socialSubTab, setSocialSubTab] = useState<"FRIENDS" | "ACHIEVEMENTS" | "GUILD">("FRIENDS");
-  const [resetSeasonLoading, setResetSeasonLoading] = useState(false);
 
   // Trạng thái Nhiệm vụ hàng ngày
   const [missions, setMissions] = useState<DailyMission[]>([]);
@@ -254,7 +249,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
         setMatchWager(10); // mặc định giới hạn 10 cho Friend/Bot
       }
     } else {
-      if (matchWager === 999999) {
+      if (!wagerOptions(selectedGame).includes(matchWager)) {
         setMatchWager(0);
       }
     }
@@ -1319,27 +1314,6 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
     }
   };
 
-  // 5c. Reset Mùa Giải
-  const handleResetSeason = async () => {
-    if (!confirm("Bạn có chắc chắn muốn reset mùa giải ngay lập tức để thử nghiệm? Tiến trình Rank của bạn sẽ lùi 2 cấp, Battle Pass về 1 và nhận quà kết thúc mùa giải.")) return;
-    setResetSeasonLoading(true);
-    try {
-      const res = await fetch("/api/user/season-reset", { method: "POST" });
-      const data = await res.json();
-      if (res.ok) {
-        showAlert(data.message);
-        await refreshProfile();
-      } else {
-        showAlert(data.error || "Reset thất bại");
-      }
-    } catch (err) {
-      console.error(err);
-      showAlert("Lỗi kết nối máy chủ");
-    } finally {
-      setResetSeasonLoading(false);
-    }
-  };
-
   // 5c. Kích hoạt Prestige
   const handlePrestige = async () => {
     if (!window.confirm("Bạn có chắc chắn muốn kích hoạt Prestige? Cấp độ của bạn sẽ được đặt lại về 1, toàn bộ Skin được giữ nguyên và bạn sẽ nhận được Huy hiệu Danh Vọng mới!")) return;
@@ -1385,36 +1359,6 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
     }
   };
 
-  // 6. Nạp Coin bằng tiền thật (Chuyển khoản QR)
-  const handleConfirmTopupCoin = async () => {
-    setTopupPaying(true);
-    setTopupError("");
-    setTopupSuccess(false);
-    try {
-      const res = await fetch("/api/user/coins/topup", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ packageId: selectedTopupPackage })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setTopupSuccess(true);
-        await refreshProfile();
-        setTimeout(() => {
-          setShowTopupModal(false);
-          setTopupSuccess(false);
-        }, 2000);
-      } else {
-        setTopupError(data.error || "Nạp coin thất bại!");
-      }
-    } catch (err) {
-      console.error(err);
-      setTopupError("Lỗi kết nối máy chủ");
-    } finally {
-      setTopupPaying(false);
-    }
-  };
-
   // 7. Bắt đầu ghép trận ngẫu nhiên (Matchmaking)
   const handleStartMatchmaking = async () => {
     const requiredEggs = selectedGame === "BAU_CUA" ? 1 : matchWager;
@@ -1444,38 +1388,12 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
         } else if (data.retry) {
           setTimeout(handleStartMatchmaking, 1000);
         } else {
-          // Lắng nghe Supabase Realtime
-          const channel = supabase
-            .channel(`matchmaking_${profile.id}`)
-            .on(
-              "postgres_changes",
-              { event: "*", schema: "public", table: "GameRoom" },
-              (payload: any) => {
-                const room = payload.new;
-                if (room && (room.status === "PLAYING" || room.status === "WAITING") && (
-                  room.playerXId === profile.id || 
-                  room.playerOId === profile.id || 
-                  room.player3Id === profile.id || 
-                  room.player4Id === profile.id
-                )) {
-                  if (matchmakingIntervalRef.current) {
-                    clearInterval(matchmakingIntervalRef.current);
-                    matchmakingIntervalRef.current = null;
-                  }
-                  supabase.removeChannel(channel);
-                  setMatchmaking(null);
-                  onSelectGame(room.gameType as any, "RANDOM", { roomId: room.id });
-                }
-              }
-            )
-            .subscribe();
-
-          // Polling dự phòng (Tự động kích hoạt Bot sau 4 giây)
+          // Hỏi server mỗi 1.5 giây, sau 6 giây chưa có người thì đấu với Bot
           const queueStartTime = Date.now();
           matchmakingIntervalRef.current = setInterval(async () => {
             try {
               const elapsed = Date.now() - queueStartTime;
-              const forceBot = elapsed >= 4000;
+              const forceBot = elapsed >= 5900;
               const pollRes = await fetch("/api/matchmaking/join", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -1486,7 +1404,6 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                 if (pollData.matched) {
                   clearInterval(matchmakingIntervalRef.current);
                   matchmakingIntervalRef.current = null;
-                  supabase.removeChannel(channel);
                   setMatchmaking(null);
                   onSelectGame(selectedGame, "RANDOM", { roomId: pollData.room.id });
                 }
@@ -1494,7 +1411,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
             } catch (err) {
               console.error("Lỗi polling matchmaking:", err);
             }
-          }, 3000);
+          }, 1500);
         }
       }
     } catch (err) {
@@ -1616,12 +1533,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
     onSelectGame("CARO", "FRIEND", { roomId, isSpectator: true });
   };
 
-  // Quét danh sách các gói nạp xu
-  const topupPackages = [
-    { id: "package_20k", label: "20,000đ", coins: 100, desc: "Gói cơ bản" },
-    { id: "package_50k", label: "50,000đ", coins: 300, desc: "Gói tiết kiệm" },
-    { id: "package_100k", label: "100,000đ", coins: 650, desc: "Gói phổ biến" }
-  ];
+  const unlockedAchievementCount = ACHIEVEMENTS.filter((a) => profile?.achievementsUnlocked?.includes(a.id)).length;
 
   return (
     <div className="flex-grow flex flex-col bg-[#141412] text-[#F3E5AB]">
@@ -1684,12 +1596,6 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                 <span className="text-[12px] text-[#F3E5AB]/60 uppercase block">{t("eggs")}</span>
                 <span className="text-xs text-white font-mono font-bold">{profile.eggs}</span>
               </div>
-              <button 
-                onClick={() => setShowTopupModal(true)}
-                className="ml-1 w-4 h-4 rounded bg-[#D4AF37] hover:bg-[#FF9F0A] text-[#141412] flex items-center justify-center font-bold text-xs transition cursor-pointer"
-              >
-                +
-              </button>
             </div>
 
             {/* Premium tag */}
@@ -1700,7 +1606,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
               >
                 👑 Premium
               </span>
-            ) : (
+            ) : PAYMENTS_ENABLED && (
               <button
                 onClick={() => setActiveTab("SETTINGS")}
                 className="hidden md:flex items-center gap-1 text-[12px] bg-[#1C1C18] border border-[#D4AF37]/35 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#141412] px-2.5 py-1 rounded-full font-bold uppercase transition"
@@ -2080,7 +1986,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                               {lang === "vi" ? "Mức cược Coin (Mỗi người):" : "Coin Wager (Per Player):"}
                             </span>
                             <div className="grid grid-cols-4 gap-2">
-                              {(selectedGame === "BAU_CUA" ? [10, 50, 100, 999999] : [0, 10, 50, 100]).map((c) => (
+                              {(selectedGame === "BAU_CUA" ? [10, 50, 100, 999999] : wagerOptions(selectedGame)).map((c) => (
                                 <button
                                   key={c}
                                   onClick={() => setMatchWager(c)}
@@ -2177,7 +2083,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                             <div>
                               <span className="block text-[12px] text-[#F3E5AB]/60 font-semibold mb-2">{t("wager_label")}</span>
                               <div className="grid grid-cols-4 gap-2">
-                                {[0, 10, 50, 100].map((c) => (
+                                {wagerOptions(selectedGame).map((c) => (
                                   <button
                                     key={c}
                                     onClick={() => setMatchWager(c)}
@@ -2505,7 +2411,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                       <Crown className="w-3.5 h-3.5 text-[#D4AF37]" />
                       {lang === "vi" ? "Đã kích hoạt Golden Chicken 👑" : "Golden Chicken Activated 👑"}
                     </button>
-                  ) : (
+                  ) : PAYMENTS_ENABLED && (
                     <button
                       onClick={() => setActiveTab("SETTINGS")}
                       className="bg-gradient-to-r from-[#D4AF37] to-[#FF9F0A] hover:brightness-110 text-[#141412] text-[10.5px] uppercase font-extrabold px-4 py-2.5 rounded-lg flex items-center gap-1.5 transition shadow-lg active:scale-95 shadow-[#FF9F0A]/10 cursor-pointer"
@@ -2867,47 +2773,49 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                 </div>
               )}
 
-              {/* VIP Premium purchase options */}
-              <div className="pixel-box-nested p-4 space-y-4 border border-[#D4AF37]/35 bg-gradient-to-br from-[#1C1C18] to-[#D4AF37]/5">
-                <h3 className="text-xs font-extrabold text-white uppercase flex items-center gap-1.5">
-                  👑 {lang === "vi" ? "Đăng Ký Premium Membership" : "Subscribe Premium Membership"}
-                </h3>
-                <p className="text-[12px] text-[#F3E5AB]/85 leading-relaxed">
-                  {lang === "vi"
-                    ? "Trở thành VIP để nhận các quyền lợi: Tắt quảng cáo, +15% EXP mỗi trận đấu, giảm 10% giá Cửa hàng, và nhận ngay Premium Track của Battle Pass mùa này."
-                    : "Become VIP to unlock: No Ads, +15% EXP boost, 10% Shop discount, and instant Battle Pass Premium Track access."}
-                </p>
+              {/* VIP Premium purchase options (ẩn khi tạm đóng thanh toán) */}
+              {PAYMENTS_ENABLED && (
+                <div className="pixel-box-nested p-4 space-y-4 border border-[#D4AF37]/35 bg-gradient-to-br from-[#1C1C18] to-[#D4AF37]/5">
+                  <h3 className="text-xs font-extrabold text-white uppercase flex items-center gap-1.5">
+                    👑 {lang === "vi" ? "Đăng Ký Premium Membership" : "Subscribe Premium Membership"}
+                  </h3>
+                  <p className="text-[12px] text-[#F3E5AB]/85 leading-relaxed">
+                    {lang === "vi"
+                      ? "Trở thành VIP để nhận các quyền lợi: Tắt quảng cáo, +15% EXP mỗi trận đấu, giảm 10% giá Cửa hàng, và nhận ngay Premium Track của Battle Pass mùa này."
+                      : "Become VIP to unlock: No Ads, +15% EXP boost, 10% Shop discount, and instant Battle Pass Premium Track access."}
+                  </p>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                  <div className="bg-[#141412] p-3 rounded-lg border border-[#D4AF37]/10 text-center">
-                    <span className="block text-[12px] text-[#F3E5AB]/50 uppercase font-semibold">
-                      {lang === "vi" ? "Gói 1 Tháng" : "1 Month Plan"}
-                    </span>
-                    <span className="text-sm font-bold text-white font-mono block mt-1">69,000 VNĐ</span>
-                    <button
-                      onClick={() => handleBuyPremium(1)}
-                      disabled={sepayRedirecting}
-                      className="bg-[#D4AF37] text-[#141412] text-[8.5px] uppercase font-extrabold w-full py-2 rounded-lg mt-3 transition hover:brightness-110 disabled:opacity-50 cursor-pointer"
-                    >
-                      {sepayRedirecting ? (lang === "vi" ? "Đang xử lý..." : "Processing...") : (lang === "vi" ? "Đăng ký ngay" : "Subscribe Now")}
-                    </button>
-                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                    <div className="bg-[#141412] p-3 rounded-lg border border-[#D4AF37]/10 text-center">
+                      <span className="block text-[12px] text-[#F3E5AB]/50 uppercase font-semibold">
+                        {lang === "vi" ? "Gói 1 Tháng" : "1 Month Plan"}
+                      </span>
+                      <span className="text-sm font-bold text-white font-mono block mt-1">69,000 VNĐ</span>
+                      <button
+                        onClick={() => handleBuyPremium(1)}
+                        disabled={sepayRedirecting}
+                        className="bg-[#D4AF37] text-[#141412] text-[8.5px] uppercase font-extrabold w-full py-2 rounded-lg mt-3 transition hover:brightness-110 disabled:opacity-50 cursor-pointer"
+                      >
+                        {sepayRedirecting ? (lang === "vi" ? "Đang xử lý..." : "Processing...") : (lang === "vi" ? "Đăng ký ngay" : "Subscribe Now")}
+                      </button>
+                    </div>
 
-                  <div className="bg-[#141412] p-3 rounded-lg border border-[#D4AF37]/10 text-center">
-                    <span className="block text-[12px] text-[#F3E5AB]/50 uppercase font-semibold">
-                      {lang === "vi" ? "Gói 6 Tháng" : "6 Month Plan"}
-                    </span>
-                    <span className="text-sm font-bold text-white font-mono block mt-1">349,000 VNĐ</span>
-                    <button
-                      onClick={() => handleBuyPremium(6)}
-                      disabled={sepayRedirecting}
-                      className="bg-gradient-to-r from-[#D4AF37] to-[#FF9F0A] text-[#141412] text-[8.5px] uppercase font-extrabold w-full py-2 rounded-lg mt-3 transition hover:brightness-110 disabled:opacity-50 cursor-pointer"
-                    >
-                      {sepayRedirecting ? (lang === "vi" ? "Đang xử lý..." : "Processing...") : (lang === "vi" ? "Tiết kiệm 15%" : "Save 15%")}
-                    </button>
+                    <div className="bg-[#141412] p-3 rounded-lg border border-[#D4AF37]/10 text-center">
+                      <span className="block text-[12px] text-[#F3E5AB]/50 uppercase font-semibold">
+                        {lang === "vi" ? "Gói 6 Tháng" : "6 Month Plan"}
+                      </span>
+                      <span className="text-sm font-bold text-white font-mono block mt-1">349,000 VNĐ</span>
+                      <button
+                        onClick={() => handleBuyPremium(6)}
+                        disabled={sepayRedirecting}
+                        className="bg-gradient-to-r from-[#D4AF37] to-[#FF9F0A] text-[#141412] text-[8.5px] uppercase font-extrabold w-full py-2 rounded-lg mt-3 transition hover:brightness-110 disabled:opacity-50 cursor-pointer"
+                      >
+                        {sepayRedirecting ? (lang === "vi" ? "Đang xử lý..." : "Processing...") : (lang === "vi" ? "Tiết kiệm 15%" : "Save 15%")}
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
 
 
               {/* Guest account links */}
@@ -3196,13 +3104,13 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                     <div className="flex justify-between text-xs font-bold">
                       <span className="text-white">{lang === "vi" ? "Tiến trình Thành tựu" : "Achievement Progress"}</span>
                       <span className="text-[#D4AF37] font-mono">
-                        {profile.achievementsUnlocked?.length || 0} / {ACHIEVEMENTS.length} ({Math.round(((profile.achievementsUnlocked?.length || 0) / ACHIEVEMENTS.length) * 100)}%)
+                        {unlockedAchievementCount} / {ACHIEVEMENTS.length} ({Math.round(((unlockedAchievementCount) / ACHIEVEMENTS.length) * 100)}%)
                       </span>
                     </div>
                     <div className="w-full bg-black/40 h-2 rounded-full overflow-hidden border border-[#D4AF37]/10">
                       <div 
                         className="bg-gradient-to-r from-[#D4AF37] to-[#FF9F0A] h-full transition-all duration-300"
-                        style={{ width: `${((profile.achievementsUnlocked?.length || 0) / ACHIEVEMENTS.length) * 100}%` }}
+                        style={{ width: `${((unlockedAchievementCount) / ACHIEVEMENTS.length) * 100}%` }}
                       ></div>
                     </div>
                   </div>
@@ -3822,69 +3730,6 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
           <span className="text-[12px] font-medium">Cài đặt</span>
         </button>
       </nav>
-
-      {/* MODAL 1: COIN TOPUP */}
-      {showTopupModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/70 backdrop-blur-sm animate-fade-in">
-          <div className="pixel-box p-6 w-full max-w-md bg-[#1C1C18] border border-[#D4AF37]/30 text-left space-y-4">
-            <div className="flex justify-between items-center border-b border-[#D4AF37]/15 pb-2">
-              <h3 className="text-xs font-extrabold text-white uppercase flex items-center gap-1.5">
-                <Coins className="w-4 h-4 text-[#D4AF37]" />
-                Nạp Coin Bằng VietQR Động
-              </h3>
-              <button onClick={() => setShowTopupModal(false)} className="text-gray-400 hover:text-white p-1">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              <span className="block text-[12px] text-[#F3E5AB]/65 uppercase font-semibold">Chọn gói nạp:</span>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {topupPackages.map((pkg) => (
-                  <button
-                    key={pkg.id}
-                    onClick={() => setSelectedTopupPackage(pkg.id)}
-                    className={`p-3 rounded-lg border text-center transition flex flex-col items-center justify-between ${
-                      selectedTopupPackage === pkg.id 
-                        ? "bg-[#D4AF37]/10 border-[#D4AF37] text-white" 
-                        : "bg-[#141412] border-[#D4AF37]/10 text-gray-400 hover:text-white"
-                    }`}
-                  >
-                    <span className="text-xs font-bold font-mono">{pkg.label}</span>
-                    <span className="text-[12px] text-[#D4AF37] font-bold mt-1 font-mono">+{pkg.coins} Coins</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Generated QR details */}
-            <div className="bg-[#141412] p-4 rounded-xl border border-[#D4AF37]/10 flex flex-col items-center space-y-4 text-center">
-              <QRCodeSVG 
-                value={`2afcb910-vietqr-payload-${selectedTopupPackage}-${profile.id}`} 
-                size={140}
-                bgColor="#141412"
-                fgColor="#F3E5AB"
-              />
-              <div>
-                <p className="text-[12px] text-white font-bold">NGÂN HÀNG QUÂN ĐỘI (MB)</p>
-                <p className="text-[10.5px] text-[#D4AF37] font-mono font-bold mt-0.5">Số tài khoản: 0999999999999</p>
-                <p className="text-[12px] text-[#F3E5AB]/65 mt-1">Nội dung CK: <strong className="font-mono text-[#FF9F0A]">{profile.username} NAPCOIN</strong></p>
-              </div>
-            </div>
-
-            {topupSuccess && <p className="text-xs text-green-400 font-mono text-center">✓ Đã nhận thanh toán! +{topupPackages.find(p => p.id === selectedTopupPackage)?.coins} Coins.</p>}
-            {topupError && <p className="text-xs text-red-400 font-mono text-center">✗ Lỗi: {topupError}</p>}
-
-            <button
-              onClick={handleConfirmTopupCoin}
-              disabled={topupPaying}
-              className="w-full bg-[#D4AF37] hover:bg-[#FF9F0A] text-[#141412] py-2.5 rounded-lg text-xs font-extrabold uppercase transition"
-            >
-              {topupPaying ? "Đang xác thực giao dịch..." : "Giả lập Đã chuyển khoản"}
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* MODAL 2: GIFT ITEM */}
       {showGiftModal && (

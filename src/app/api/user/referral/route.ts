@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { createClient } from "@/lib/supabase/server";
 
+// Giới hạn để không thể tạo nhiều tài khoản phụ nhằm lấy Trứng không giới hạn
+const MAX_REWARDED_REFERRALS = 10;
+
 export async function POST(req: Request) {
   try {
     const supabase = await createClient();
@@ -9,6 +12,10 @@ export async function POST(req: Request) {
 
     if (!user) {
       return NextResponse.json({ error: "Chưa đăng nhập" }, { status: 401 });
+    }
+
+    if (!user.email) {
+      return NextResponse.json({ error: "Hãy liên kết tài khoản trước khi nhập mã giới thiệu" }, { status: 403 });
     }
 
     const { referrerUsername } = await req.json();
@@ -46,14 +53,14 @@ export async function POST(req: Request) {
     // Update referredBy field & reward both users with 200 Eggs!
     await prisma.$transaction([
       prisma.user.update({
-        where: { id: dbUser.id },
+        where: { id: dbUser.id, referredBy: null },
         data: {
           referredBy: referrer.username,
           eggs: { increment: 200 },
         },
       }),
-      prisma.user.update({
-        where: { id: referrer.id },
+      prisma.user.updateMany({
+        where: { id: referrer.id, claimedReferralsCount: { lt: MAX_REWARDED_REFERRALS } },
         data: {
           eggs: { increment: 200 },
           claimedReferralsCount: { increment: 1 },
@@ -63,7 +70,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: true,
-      message: `Nhập mã giới thiệu thành công! Bạn và ${referrer.username} đều nhận 200 Trứng gà! 🥚`,
+      message: `Nhập mã giới thiệu thành công! Bạn nhận 200 Trứng gà! 🥚`,
     });
   } catch (error: any) {
     console.error("Referral API Error:", error);

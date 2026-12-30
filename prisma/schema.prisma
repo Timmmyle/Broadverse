@@ -259,3 +259,14 @@ model MatchHistory {
   @@index([playerXId])
   @@index([playerOId])
 }
+
+// Giao dịch SePay đã xử lý. Khóa chính là mã giao dịch nên không thể cấp Premium hai lần.
+model PaymentEvent {
+  id          String   @id
+  userId      String
+  invoiceCode String
+  amount      Int
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+}

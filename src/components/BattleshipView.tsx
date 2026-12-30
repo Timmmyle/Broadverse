@@ -306,7 +306,7 @@ export default function BattleshipView({ mode, details, profile, onBack, refresh
     return () => {
       supabase.removeChannel(presenceChannel);
     };
-  }, [room, mode, profile]);
+  }, [room?.status, mode, profile?.id]);
 
   // 1. Tải theme bàn cờ từ LocalStorage
   useEffect(() => {

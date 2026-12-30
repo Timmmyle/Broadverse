@@ -154,6 +154,9 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
 
   // Ref lưu trạng thái room hiện tại để tránh stale closure trong callback realtime
   const roomRef = useRef<any>(null);
+  // Các game này có màn hình riêng tự tải và đồng bộ phòng. Nếu màn hình cha cũng mở cùng kênh
+  // Supabase ("lobby_presence"), thư viện sẽ báo lỗi và làm sập trang.
+  const hasOwnView = ["BATTLESHIP", "BAI_GA", "WEREWOLF", "BAU_CUA"].includes(gameType);
 
   // Clipboard copy state
   const [copiedLink, setCopiedLink] = useState(false);
@@ -319,7 +322,7 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
 
   // 3. Tải và lắng nghe GameRoom nếu đấu Online (Friend / Random)
   useEffect(() => {
-    if (mode === "BOT" || !roomId) return;
+    if (mode === "BOT" || !roomId || hasOwnView) return;
 
     const fetchRoom = async () => {
       try {
@@ -349,9 +352,7 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
     fetchRoom();
 
     // Đồng bộ phòng qua API server; kênh Realtime chỉ dùng để phát nước đi và emoji
-    // Bốn game dưới đây có màn hình riêng tự đồng bộ
-    const hasOwnSync = ["BATTLESHIP", "BAI_GA", "WEREWOLF", "BAU_CUA"].includes(gameType);
-    const stopWatching = hasOwnSync ? () => {} : watchRoom(roomId, (payload) => {
+    const stopWatching = watchRoom(roomId, (payload) => {
       const updatedRoom = payload.new;
       if (updatedRoom) {
         // Nếu có đối thủ vừa mới tham gia (playerOId đổi từ null/undefined sang có ID)
@@ -502,7 +503,7 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
   };
 
   useEffect(() => {
-    if (mode !== "FRIEND" || !room || room.status !== "WAITING" || !profile) return;
+    if (mode !== "FRIEND" || hasOwnView || !room || room.status !== "WAITING" || !profile) return;
 
     fetchFriends();
 
@@ -534,7 +535,7 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
     return () => {
       supabase.removeChannel(presenceChannel);
     };
-  }, [room, mode, profile]);
+  }, [room?.status, mode, profile?.id, hasOwnView]);
 
   // 4. Lắng nghe và đếm ngược AFK (Timeout 60s)
   useEffect(() => {

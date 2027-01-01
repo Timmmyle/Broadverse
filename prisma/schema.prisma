@@ -120,6 +120,7 @@ model GameRoom {
   playerOId    String?
   player3Id    String?
   player4Id    String?
+  extraPlayerIds String[] @default([]) // Ma Sói: người thứ 5 trở đi (xem lib/roomSeats)
   turnPlayerId String?
   board        String   // Chuỗi JSON mã hóa bàn cờ, ví dụ: '{"0":"X", "5":"O"}'
   wager        Int      @default(0)                     // Số coin đặt cược của mỗi người chơi
@@ -138,6 +139,7 @@ model GameRoom {
   @@index([playerOId])
   @@index([player3Id])
   @@index([player4Id])
+  @@index([extraPlayerIds], type: Gin)
 }
 
 // 1. Hệ thống Bạn Bè (Friendship)

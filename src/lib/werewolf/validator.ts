@@ -1,9 +1,10 @@
-import { WerewolfState, PlayerRole } from "./types";
+import { WerewolfState, PlayerRole, NightActionType } from "./types";
+import { isNightPhase } from "./constants";
 
 export function validateNightAction(
   playerId: string,
   role: PlayerRole,
-  actionType: "MARK" | "EXECUTE" | "CHANGE_TARGET" | "INSPECT" | "PROTECT",
+  actionType: NightActionType,
   targetId: string,
   state: WerewolfState
 ): { valid: boolean; error?: string } {
@@ -19,14 +20,8 @@ export function validateNightAction(
     return { valid: false, error: "Mục tiêu không tồn tại hoặc đã chết" };
   }
 
-  if (role === "WEREWOLF" && state.phase !== "NIGHT_WOLF") {
-    return { valid: false, error: "Hiện tại không phải lượt của Ma Sói" };
-  }
-  if (role === "SEER" && state.phase !== "NIGHT_SEER") {
-    return { valid: false, error: "Hiện tại không phải lượt của Tiên Tri" };
-  }
-  if (role === "BODYGUARD" && state.phase !== "NIGHT_GUARD") {
-    return { valid: false, error: "Hiện tại không phải lượt của Bảo Vệ" };
+  if (!isNightPhase(state.phase)) {
+    return { valid: false, error: "Chỉ được hành động vào ban đêm" };
   }
   if (role === "VILLAGER") {
     return { valid: false, error: "Dân làng không có hành động ban đêm" };
@@ -34,32 +29,10 @@ export function validateNightAction(
 
   // Role validation
   if (role === "WEREWOLF") {
-    const isWolf = state.secret.roles[playerId] === "WEREWOLF";
-    if (!isWolf) return { valid: false, error: "Bạn không phải là Ma Sói" };
-
-    const currentMarked = state.secret.markedTarget;
-    if (actionType === "MARK") {
-      if (currentMarked) {
-        return { valid: false, error: "Đã có mục tiêu bị đánh dấu, vui lòng chọn Hành quyết hoặc Đổi mục tiêu" };
-      }
-      return { valid: true };
-    } else if (actionType === "EXECUTE") {
-      if (!currentMarked) {
-        return { valid: false, error: "Chưa có ai bị đánh dấu để Hành quyết" };
-      }
-      if (currentMarked !== targetId) {
-        return { valid: false, error: "Chỉ được Hành quyết người đã bị đánh dấu" };
-      }
-      return { valid: true };
-    } else if (actionType === "CHANGE_TARGET") {
-      if (!currentMarked) {
-        return { valid: false, error: "Chưa có mục tiêu cũ để thay đổi" };
-      }
-      if (currentMarked === targetId) {
-        return { valid: false, error: "Mục tiêu mới phải khác mục tiêu đã đánh dấu cũ" };
-      }
-      return { valid: true };
-    }
+    if (actionType !== "MARK") return { valid: false, error: "Hành động của Sói không hợp lệ" };
+    if (state.secret.roles[targetId] === "WEREWOLF") return { valid: false, error: "Không thể đánh dấu đồng bọn" };
+    if (targetId === state.secret.markedTarget) return { valid: false, error: "Người này đêm nay đã bị giết rồi, hãy chọn người khác" };
+    return { valid: true };
   }
 
   if (role === "SEER") {

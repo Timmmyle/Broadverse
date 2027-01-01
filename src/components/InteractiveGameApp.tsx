@@ -7,13 +7,16 @@ import GameRoomView from "@/components/GameRoomView";
 import { useSearchParams } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { useAlert } from "@/components/providers/AlertProvider";
+import { findRoomToRestore } from "@/lib/lobbyRoom";
 
 interface InteractiveGameAppProps {
   gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF" | "BAI_GA";
   onExit?: () => void;
+  /** Tạo ngay một phòng mời bạn thay vì vào đấu với bot. */
+  createRoom?: boolean;
 }
 
-function InteractiveGameAppContent({ gameType, onExit }: InteractiveGameAppProps) {
+function InteractiveGameAppContent({ gameType, onExit, createRoom = false }: InteractiveGameAppProps) {
   const { profile, loading, loginGuest, refreshProfile } = useAuth();
   const { showAlert } = useAlert();
   const searchParams = useSearchParams();
@@ -30,7 +33,7 @@ function InteractiveGameAppContent({ gameType, onExit }: InteractiveGameAppProps
     gameType: "TIC_TAC_TOE" | "CARO" | "BATTLESHIP" | "BAU_CUA" | "O_AN_QUAN" | "WEREWOLF" | "BAI_GA";
     mode: "BOT" | "FRIEND" | "RANDOM";
     details: any;
-  } | null>({
+  } | null>(createRoom ? null : {
     gameType,
     mode: roomIdFromUrl ? "FRIEND" : "BOT",
     details: roomIdFromUrl
@@ -59,32 +62,40 @@ function InteractiveGameAppContent({ gameType, onExit }: InteractiveGameAppProps
     }
   }, [loading, profile, loggingInGuest, loginGuest]);
 
-  // 2. Tự động tạo phòng Bầu Cua nếu cần (vì Bầu Cua sử dụng server room state)
+  // 2. Tự động tạo phòng: Bầu Cua luôn cần (vì sử dụng server room state), game khác khi bấm "Tạo phòng mời bạn"
+  const roomRequestedRef = useRef(false);
   useEffect(() => {
-    if (loading || !profile || roomIdFromUrl || gameType !== "BAU_CUA") return;
+    if (loading || !profile || roomIdFromUrl || !(createRoom || gameType === "BAU_CUA")) return;
+    if (roomRequestedRef.current) return;
+    roomRequestedRef.current = true;
 
-    const createBauCuaRoom = async () => {
+    const createFriendRoom = async () => {
       try {
         const res = await fetch("/api/match/create-friend", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ gameType: "BAU_CUA", wager: 0 }),
+          body: JSON.stringify({ gameType, wager: 0 }),
         });
         if (res.ok) {
           const room = await res.json();
           setGameConfig({
-            gameType: "BAU_CUA",
+            gameType,
             mode: "FRIEND",
             details: { roomId: room.id, isCreator: true },
           });
+          return;
         }
       } catch (err) {
-        console.error("Lỗi tự tạo phòng Bầu Cua:", err);
+        console.error("Lỗi tự tạo phòng:", err);
+      }
+      if (createRoom) {
+        showAlert("Chưa tạo được phòng, bạn thử lại nhé!");
+        onExit?.();
       }
     };
 
-    createBauCuaRoom();
-  }, [loading, profile, roomIdFromUrl, gameType]);
+    createFriendRoom();
+  }, [loading, profile, roomIdFromUrl, gameType, createRoom, onExit, showAlert]);
 
   // 3. Kiểm tra tham số joinRoom trong URL để tự động vào phòng cờ của bạn bè
   useEffect(() => {
@@ -118,7 +129,8 @@ function InteractiveGameAppContent({ gameType, onExit }: InteractiveGameAppProps
             window.history.replaceState({}, "", url.toString());
           } else {
             const err = await res.json();
-            showAlert(err.error || "Không thể tham gia phòng cờ của bạn bè!");
+            showAlert(err.error || "Không thể tham gia phòng của bạn bè!");
+            onExit?.();
           }
         } catch (err) {
           console.error("Lỗi tham gia phòng:", err);
@@ -129,30 +141,23 @@ function InteractiveGameAppContent({ gameType, onExit }: InteractiveGameAppProps
 
       joinFriendRoom();
     }
-  }, [profile, loading, searchParams, joiningRoom, showAlert]);
+  }, [profile, loading, searchParams, joiningRoom, showAlert, onExit]);
 
   // 4. Tự động phục hồi trận đấu đang diễn ra khi người dùng tải lại trang (F5)
   useEffect(() => {
-    if (loading || !profile || searchParams.get("joinRoom")) return;
+    if (loading || !profile || createRoom || searchParams.get("joinRoom")) return;
 
     const checkActiveMatch = async () => {
       setRestoringMatch(true);
       try {
-        const res = await fetch("/api/match/active");
-        if (res.ok) {
-          const data = await res.json();
-          if (data.room) {
-            // Khôi phục phòng đấu đang PLAYING
-            const restoredMode = data.room.gameType === "BAI_GA"
-              ? "FRIEND"
-              : (data.room.wager > 0 ? "FRIEND" : "RANDOM");
-            setGameConfig({
-              gameType: data.room.gameType as any,
-              mode: restoredMode as any,
-              details: { roomId: data.room.id },
-            });
-            setScreen("GAME");
-          }
+        const restored = await findRoomToRestore();
+        if (restored) {
+          setGameConfig({
+            gameType: restored.room.gameType as any,
+            mode: restored.mode,
+            details: { roomId: restored.room.id },
+          });
+          setScreen("GAME");
         }
       } catch (err) {
         console.error("Lỗi phục hồi trận:", err);
@@ -162,7 +167,7 @@ function InteractiveGameAppContent({ gameType, onExit }: InteractiveGameAppProps
     };
 
     checkActiveMatch();
-  }, [profile, loading, searchParams]);
+  }, [profile, loading, searchParams, createRoom]);
 
   // 5. Hiển thị màn hình chờ khi đang nạp phiên hoặc đang kích hoạt tài khoản Khách
   if (loading || loggingInGuest || (!profile && !guestLoginError)) {
@@ -202,6 +207,15 @@ function InteractiveGameAppContent({ gameType, onExit }: InteractiveGameAppProps
             animation: progressMove 1.5s infinite ease-in-out;
           }
         `}} />
+      </div>
+    );
+  }
+
+  if (createRoom && !gameConfig) {
+    return (
+      <div className="min-h-screen w-full flex flex-col items-center justify-center gap-4 bg-[#0a0a0c] text-[#FF9F0A]">
+        <RefreshCw className="w-10 h-10 animate-spin" />
+        <p className="text-sm font-bold">Đang tạo phòng...</p>
       </div>
     );
   }
@@ -247,6 +261,11 @@ function InteractiveGameAppContent({ gameType, onExit }: InteractiveGameAppProps
     setScreen("GAME");
   };
 
+  // Chơi lại cùng nhóm: chuyển sang phòng mới
+  const handleChangeRoom = (roomId: string) => {
+    setGameConfig((config) => config && { ...config, mode: "FRIEND", details: { roomId } });
+  };
+
   // Quay lại sảnh chính hoặc đóng chế độ chơi
   const handleBackToLobby = () => {
     // Rời phòng chờ thì nhận lại cược ngay; server bỏ qua nếu trận đã bắt đầu
@@ -279,6 +298,7 @@ function InteractiveGameAppContent({ gameType, onExit }: InteractiveGameAppProps
             mode={gameConfig.mode}
             details={gameConfig.details}
             onBack={handleBackToLobby}
+            onChangeRoom={handleChangeRoom}
           />
         )
       )}

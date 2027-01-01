@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { parseWager } from "@/lib/economy";
 import { toClientRoom } from "@/lib/roomView";
 import { initializeGame } from "@/lib/werewolf/engine";
+import { hasPlayer } from "@/lib/roomSeats";
 
 /** Trừ cược của mọi người trong trận. Có người không đủ Trứng thì hủy cả transaction, không ai bị trừ. */
 async function payAllStakes(tx: Tx, selfId: string, playerIds: string[], wager: number) {
@@ -47,12 +48,7 @@ export async function POST(req: Request) {
         where: {
           gameType: "WEREWOLF",
           status: "PLAYING",
-          OR: [
-            { playerXId: userId },
-            { playerOId: userId },
-            { player3Id: userId },
-            { player4Id: userId }
-          ]
+          ...hasPlayer([userId])
         }
       });
 

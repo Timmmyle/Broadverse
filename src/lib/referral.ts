@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { eggTx } from "@/lib/dbLock";
+import { hasPlayer } from "@/lib/roomSeats";
 
 export const REFERRAL_REWARD = 50;
 export const REFERRAL_MATCHES = 3;
@@ -16,7 +17,7 @@ async function finishedMatchesSince(userId: string, since: Date): Promise<number
     prisma.gameRoom.count({
       where: {
         gameType: "WEREWOLF", status: "FINISHED", createdAt: { gte: since }, board: { contains: '"status":"FINISHED"' },
-        OR: [{ playerXId: userId }, { playerOId: userId }, { player3Id: userId }, { player4Id: userId }],
+        ...hasPlayer([userId]),
       },
     }),
   ]);

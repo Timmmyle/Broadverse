@@ -1,37 +1,22 @@
-import { WerewolfState, WerewolfPlayer, PlayerRole, SecretState, ChatMessage, QuickChatMetadata, Evidence } from "./types";
-import { PHASE_DURATIONS, ROLES_LIST } from "./constants";
-import { processNightActions, processLynchVotes } from "./phase";
-import { 
-  getBotNightAction, 
-  getBotVoteAction, 
-  getBotChatMessage,
-  updateBotMemoryAfterNight,
-  updateBotMemoryAfterChat,
-  updateBotMemoryAfterVote,
-  updateBotMemoryForSilence
-} from "./bot";
-import { 
-  createAndProcessEvidence, 
-  resolveLockPredictions, 
-  initializeBotBeliefs, 
-  analyzeEvidence 
-} from "./evidence";
+import { WerewolfState, WerewolfPlayer, PlayerRole, SecretState, ChatMessage, GameSettings } from "./types";
+import { PHASE_DURATIONS, discussionTime, isNightPhase, rolesFor, verdictTime } from "./constants";
+import { processNightActions, processLynchVotes, packOptions } from "./phase";
+import { botNightTarget, botTalk, packTalk, brainAfterNight, brainAfterVote, castBotVotes, createClaims } from "./brain";
 
 /**
- * Initializes a new Werewolf game session with exactly 4 players.
+ * Initializes a new Werewolf game session. Chia vai theo số người (xem rolesFor).
  */
 export function initializeGame(
-  playersInput: { id: string; username: string; avatar: string; isBot: boolean }[],
-  settings: { bet: number; mode: "BOT" | "FRIEND" | "RANDOM" }
+  playersInput: Pick<WerewolfPlayer, "id" | "username" | "avatar" | "isBot" | "mood">[],
+  settings: GameSettings
 ): WerewolfState {
-  if (playersInput.length !== 4) {
-    throw new Error("Game Ma Sói yêu cầu đúng 4 người chơi");
+  const roles = rolesFor(playersInput.length);
+  for (let i = roles.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [roles[i], roles[j]] = [roles[j], roles[i]];
   }
 
-  // Shuffle roles list
-  const roles = [...ROLES_LIST].sort(() => Math.random() - 0.5);
-
-  const players: WerewolfPlayer[] = playersInput.map((p, idx) => ({
+  const players: WerewolfPlayer[] = playersInput.map((p) => ({
     id: p.id,
     username: p.username,
     avatar: p.avatar,
@@ -39,38 +24,12 @@ export function initializeGame(
     alive: true,
     ready: false,
     marked: false,
+    mood: p.mood,
   }));
 
   const rolesMap: Record<string, PlayerRole> = {};
   players.forEach((p, idx) => {
     rolesMap[p.id] = roles[idx];
-  });
-
-  const botMemories: Record<string, any> = {};
-  players.forEach((p) => {
-    if (p.isBot) {
-      const suspicion: Record<string, number> = {};
-      const trust: Record<string, number> = {};
-      const silenceCount: Record<string, number> = {};
-      const roleContradictions: Record<string, boolean> = {};
-      
-      players.forEach(other => {
-        if (other.id !== p.id) {
-          suspicion[other.id] = 30; // khởi điểm trung lập
-          trust[other.id] = 30;
-          silenceCount[other.id] = 0;
-          roleContradictions[other.id] = false;
-        }
-      });
-
-      botMemories[p.id] = {
-        suspicion,
-        trust,
-        claims: {},
-        silenceCount,
-        roleContradictions
-      };
-    }
   });
 
   const secret: SecretState = {
@@ -79,11 +38,11 @@ export function initializeGame(
     guardTarget: null,
     lastGuardTarget: null,
     seerInspections: {},
-    botMemories,
+    claims: createClaims(rolesMap),
   };
 
   const initialLogs = [
-    "Trò chơi bắt đầu! Đang tiến hành phân vai trò bí mật...",
+    "Vai đã được chia. Ván đấu bắt đầu.",
   ];
 
   return {
@@ -135,6 +94,28 @@ export function checkWinCondition(state: WerewolfState): "VILLAGE" | "WEREWOLF" 
   return null;
 }
 
+/** Người thật còn sống và có việc phải làm trong đêm. */
+export function humanNightActors(state: WerewolfState): WerewolfPlayer[] {
+  return state.players.filter(p => p.alive && !p.isBot && state.secret.roles[p.id] !== "VILLAGER");
+}
+
+export function hasActedTonight(state: WerewolfState, playerId: string): boolean {
+  const { roles, wolfVotes, seerTarget, guardTarget } = state.secret;
+  if (roles[playerId] === "WEREWOLF") return !!wolfVotes?.[playerId] || !packOptions(state).length;
+  if (roles[playerId] === "SEER") return !!seerTarget;
+  if (roles[playerId] === "BODYGUARD") return !!guardTarget;
+  return true;
+}
+
+/** Bắt đầu đêm: Sói, Tiên Tri và Bảo Vệ cùng chọn một lúc. */
+function startNight(state: WerewolfState) {
+  state.phase = "NIGHT";
+  // Không còn người thật nào phải chọn thì không bắt mọi người ngồi chờ (đêm đầu lâu hơn để đọc vai)
+  const duration = humanNightActors(state).length > 0 ? PHASE_DURATIONS.NIGHT : state.round === 1 ? 12000 : 6000;
+  state.phaseEndsAt = Date.now() + duration;
+  state.logs.push(`--- Đêm ${state.round}`);
+}
+
 /**
  * Transitions the game state to the next phase in the game loop.
  */
@@ -148,67 +129,14 @@ export function moveToNextPhase(state: WerewolfState): WerewolfState {
   const currentPhase = nextState.phase;
 
   if (currentPhase === "ROLE_REVEAL") {
-    nextState.phase = "NIGHT_WOLF";
-    nextState.phaseEndsAt = Date.now() + PHASE_DURATIONS.NIGHT_WOLF;
-    nextState.logs.push(`--- ĐÊM ${nextState.round} BẮT ĐẦU ---`);
-    nextState.logs.push("Đêm buông xuống... Lượt Ma Sói thức dậy đi săn.");
-  } 
-  else if (currentPhase === "NIGHT_WOLF") {
-    nextState.phase = "NIGHT_SEER";
-    nextState.phaseEndsAt = Date.now() + PHASE_DURATIONS.NIGHT_SEER;
-    nextState.logs.push("Lượt Tiên Tri thức dậy soi vai trò.");
+    startNight(nextState);
   }
-  else if (currentPhase === "NIGHT_SEER") {
-    nextState.phase = "NIGHT_GUARD";
-    nextState.phaseEndsAt = Date.now() + PHASE_DURATIONS.NIGHT_GUARD;
-    nextState.logs.push("Lượt Bảo Vệ thức dậy che chắn.");
-  }
-  else if (currentPhase === "NIGHT_GUARD") {
+  else if (isNightPhase(currentPhase)) {
     // Kết thúc đêm -> xử lý toàn bộ hành động cắn/soi/cứu
     nextState = processNightActions(nextState);
-    nextState = updateBotMemoryAfterNight(nextState);
-    
-    // Xử lý các dự đoán khóa mục tiêu
-    nextState = resolveLockPredictions(nextState);
-
-    // Phát bằng chứng LOCK_REVEALED cho tất cả Bot ở Đêm 1
-    if (nextState.round === 1 && nextState.secret.markedTarget) {
-      const lockedTargetId = nextState.secret.markedTarget;
-      nextState.players.forEach(bot => {
-        if (!bot.isBot || !bot.alive) return;
-        const memory = nextState.secret.botMemories?.[bot.id];
-        if (memory) {
-          initializeBotBeliefs(memory, nextState.players);
-          const evidence: Evidence = {
-            id: `ev_system_lock_${Date.now()}`,
-            round: 1,
-            actorId: "SYSTEM",
-            type: "LOCK_REVEALED",
-            targetId: lockedTargetId,
-            weight: 4
-          };
-          const belief = memory.playerBeliefs?.[lockedTargetId];
-          if (belief) {
-            belief.evidence.push(evidence);
-          }
-          analyzeEvidence(
-            bot.id,
-            nextState.secret.roles[bot.id],
-            "SYSTEM",
-            evidence,
-            memory,
-            nextState.players,
-            nextState.secret.roles,
-            nextState.secret.seerInspections || {},
-            nextState.secret.markedTarget
-          );
-        }
-      });
-    }
-
+    brainAfterNight(nextState);
     nextState.phase = "NIGHT_RESULT";
     nextState.phaseEndsAt = Date.now() + PHASE_DURATIONS.NIGHT_RESULT;
-    nextState.logs.push(`--- BÌNH MINH LÊN (Vòng ${nextState.round}) ---`);
   }
   else if (currentPhase === "NIGHT_RESULT") {
     // Check if game is over
@@ -216,25 +144,23 @@ export function moveToNextPhase(state: WerewolfState): WerewolfState {
     if (winner) {
       nextState.status = "FINISHED";
       nextState.winner = winner;
-      nextState.logs.push(`Trò chơi kết thúc! Phe ${winner === "WEREWOLF" ? "Ma Sói 🐺" : "Dân Làng 👤"} đã giành chiến thắng.`);
+      nextState.logs.push(winner === "WEREWOLF" ? "Ma Sói chiếm được làng" : "Dân làng đã tìm ra Ma Sói");
     } else {
       nextState.phase = "DAY_DISCUSSION";
-      nextState.phaseEndsAt = Date.now() + PHASE_DURATIONS.DAY_DISCUSSION;
-      nextState.logs.push(`Mọi người thức dậy. Bắt đầu thời gian thảo luận ban ngày.`);
+      nextState.phaseEndsAt = Date.now() + discussionTime(nextState);
+      nextState.skipTalk = [];
     }
   } 
   else if (currentPhase === "DAY_DISCUSSION") {
-    nextState = updateBotMemoryForSilence(nextState);
     nextState.phase = "DAY_VOTE";
     nextState.phaseEndsAt = Date.now() + PHASE_DURATIONS.DAY_VOTE;
-    nextState.logs.push(`Bắt đầu thời gian bỏ phiếu treo cổ người khả nghi.`);
   } 
   else if (currentPhase === "DAY_VOTE") {
     // Process votes
     nextState = processLynchVotes(nextState);
-    nextState = updateBotMemoryAfterVote(nextState);
+    brainAfterVote(nextState);
     nextState.phase = "DAY_RESULT";
-    nextState.phaseEndsAt = Date.now() + PHASE_DURATIONS.DAY_RESULT;
+    nextState.phaseEndsAt = Date.now() + verdictTime(nextState.lynch?.ballots.length ?? 0) + 5000;
   } 
   else if (currentPhase === "DAY_RESULT") {
     // Check if game is over
@@ -242,14 +168,10 @@ export function moveToNextPhase(state: WerewolfState): WerewolfState {
     if (winner) {
       nextState.status = "FINISHED";
       nextState.winner = winner;
-      nextState.logs.push(`Trò chơi kết thúc! Phe ${winner === "WEREWOLF" ? "Ma Sói 🐺" : "Dân Làng 👤"} đã giành chiến thắng.`);
+      nextState.logs.push(winner === "WEREWOLF" ? "Ma Sói chiếm được làng" : "Dân làng đã tìm ra Ma Sói");
     } else {
-      // Tiến tới đêm tiếp theo, bắt đầu bằng lượt Sói
       nextState.round += 1;
-      nextState.phase = "NIGHT_WOLF";
-      nextState.phaseEndsAt = Date.now() + PHASE_DURATIONS.NIGHT_WOLF;
-      nextState.logs.push(`--- ĐÊM ${nextState.round} BẮT ĐẦU ---`);
-      nextState.logs.push("Đêm buông xuống... Lượt Ma Sói thức dậy đi săn.");
+      startNight(nextState);
     }
   }
 
@@ -257,93 +179,67 @@ export function moveToNextPhase(state: WerewolfState): WerewolfState {
   return nextState;
 }
 
-/**
- * Automates actions for all alive bots in the current phase.
- */
-export function tickBots(state: WerewolfState): WerewolfState {
-  let nextState = JSON.parse(JSON.stringify(state)) as WerewolfState;
+/** Bot làm phần việc của giai đoạn hiện tại: chọn mục tiêu ban đêm, bỏ phiếu, hoặc nói một câu nếu tới lượt. */
+export function tickBots(state: WerewolfState, now = Date.now()): WerewolfState {
+  const nextState = JSON.parse(JSON.stringify(state)) as WerewolfState;
   const secret = nextState.secret;
 
-  nextState.players.forEach(p => {
-    if (!p.isBot || !p.alive) return;
-
-    const role = secret.roles[p.id];
-
-    if (nextState.phase === "NIGHT_WOLF" && role === "WEREWOLF") {
-      const botNight = getBotNightAction(p.id, nextState, role);
-      if (botNight.actionType && botNight.targetId) {
-        (secret as any).wolfAction = botNight.actionType;
-        (secret as any).wolfTarget = botNight.targetId;
-      }
-    } 
-    else if (nextState.phase === "NIGHT_SEER" && role === "SEER") {
-      const botNight = getBotNightAction(p.id, nextState, role);
-      if (botNight.actionType && botNight.targetId) {
-        (secret as any).seerTarget = botNight.targetId;
-      }
+  if (nextState.phase === "DAY_DISCUSSION") botTalk(nextState, now);
+  else if (nextState.phase === "DAY_VOTE") castBotVotes(nextState);
+  else if (isNightPhase(nextState.phase)) {
+    for (const p of nextState.players) {
+      if (!p.isBot || !p.alive || hasActedTonight(nextState, p.id)) continue;
+      const targetId = botNightTarget(nextState, p);
+      if (!targetId) continue;
+      const role = secret.roles[p.id];
+      if (role === "WEREWOLF") (secret.wolfVotes ??= {})[p.id] = targetId;
+      else if (role === "SEER") secret.seerTarget = targetId;
+      else if (role === "BODYGUARD") secret.guardTarget = targetId;
     }
-    else if (nextState.phase === "NIGHT_GUARD" && role === "BODYGUARD") {
-      const botNight = getBotNightAction(p.id, nextState, role);
-      if (botNight.actionType && botNight.targetId) {
-        secret.guardTarget = botNight.targetId;
-      }
-    } 
-    else if (nextState.phase === "DAY_VOTE") {
-      // If bot hasn't voted yet
-      if (!nextState.votes[p.id]) {
-        nextState.votes[p.id] = getBotVoteAction(p.id, nextState, role);
-      }
-    } 
-    else if (nextState.phase === "DAY_DISCUSSION") {
-      if (Math.random() < 0.08) {
-        const chatRes = getBotChatMessage(p.id, nextState, role);
-        if (chatRes) {
-          nextState = addChatMessage(nextState, p.id, p.username, chatRes.text, chatRes.metadata);
-        }
-      }
+    packTalk(nextState, now);
+  }
+  return nextState;
+}
+
+/** Hết giờ: bot chọn, và chọn thay cho người chơi chưa kịp hành động. Gọi trước moveToNextPhase. */
+export function completePhaseActions(state: WerewolfState): WerewolfState {
+  if (state.phase === "DAY_VOTE") {
+    const nextState = tickBots(state);
+    nextState.players.forEach(p => {
+      if (p.alive && !nextState.votes[p.id]) nextState.votes[p.id] = "ABSTAIN";
+    });
+    return nextState;
+  }
+  if (!isNightPhase(state.phase)) return state;
+
+  const nextState = tickBots(state);
+  const secret = nextState.secret;
+  const alive = nextState.players.filter(p => p.alive);
+  alive.forEach(p => {
+    if (hasActedTonight(nextState, p.id)) return;
+    const others = alive.filter(o => o.id !== p.id);
+    const role = secret.roles[p.id];
+    // Sói không chọn thì theo ý những con khác (xem packTarget)
+    if (role === "SEER" && others.length > 0) {
+      secret.seerTarget = (others.find(o => !secret.seerInspections?.[o.id]) ?? others[0]).id;
+    } else if (role === "BODYGUARD") {
+      // Bốc thăm: chọn theo thứ tự cố định có thể che trúng mọi đêm, ván không bao giờ hết
+      const options = alive.filter(o => o.id !== secret.lastGuardTarget);
+      secret.guardTarget = options[Math.floor(Math.random() * options.length)].id;
     }
   });
   return nextState;
 }
 
-/**
- * Appends a new chat message to the room.
- */
-export function addChatMessage(
-  state: WerewolfState,
-  senderId: string,
-  senderName: string,
-  text: string,
-  metadata?: QuickChatMetadata
-): WerewolfState {
-  let nextState = JSON.parse(JSON.stringify(state)) as WerewolfState;
-  
-  const chatMsg: ChatMessage = {
-    id: `msg_${senderId}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-    senderId,
-    senderName,
+/** Tin nhắn giữa những người đã chết. Bot không đọc, người sống không nhận được. */
+export function addDeadChatMessage(state: WerewolfState, sender: { id: string; username: string }, text: string): WerewolfState {
+  const now = Date.now();
+  const message: ChatMessage = {
+    id: `dead_${sender.id}_${now}_${Math.floor(Math.random() * 1000)}`,
+    senderId: sender.id,
+    senderName: sender.username,
     text,
-    timestamp: Date.now(),
-    type: metadata ? "QUICK_CHAT" : "TEXT",
-    metadata,
+    timestamp: now,
   };
-
-  nextState.chat.push(chatMsg);
-  
-  // Truncate
-  if (nextState.chat.length > 80) {
-    nextState.chat.shift();
-  }
-
-  // 1. If metadata is provided, create Evidence immediately
-  if (metadata) {
-    nextState = createAndProcessEvidence(nextState, senderId, metadata);
-  }
-
-  // 2. Call legacy chat processor
-  let updatedState = updateBotMemoryAfterChat(nextState, chatMsg);
-
-  updatedState.version += 1;
-  return updatedState;
+  return { ...state, deadChat: [...(state.deadChat ?? []), message].slice(-80), version: state.version + 1 };
 }
-

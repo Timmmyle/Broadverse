@@ -32,9 +32,10 @@ interface GameRoomViewProps {
     difficulty?: "RANDOM" | "EASY" | "HARD";
   };
   onBack: () => void;
+  onChangeRoom?: (roomId: string) => void;
 }
 
-export default function GameRoomView({ gameType, mode, details, onBack }: GameRoomViewProps) {
+export default function GameRoomView({ gameType, mode, details, onBack, onChangeRoom }: GameRoomViewProps) {
   const { profile, refreshProfile, loginWithGoogle } = useAuth();
   const { showAlert, showConfirm } = useAlert();
   const supabase = createClient();
@@ -581,10 +582,12 @@ export default function GameRoomView({ gameType, mode, details, onBack }: GameRo
   if (gameType === "WEREWOLF") {
     return (
       <WerewolfView
+        key={details.roomId ?? "bot"}
         mode={mode}
         details={details}
         profile={profile}
         onBack={onBack}
+        onChangeRoom={onChangeRoom}
         refreshProfile={refreshProfile}
       />
     );

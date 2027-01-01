@@ -3,6 +3,14 @@ import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { lockRoom, payStake } from "@/lib/dbLock";
 import { toClientRoom } from "@/lib/roomView";
+import { lobbyPlayer } from "@/lib/werewolf/lobby";
+import { seatData, seatedIds } from "@/lib/roomSeats";
+import { roomSize } from "@/lib/werewolf/constants";
+
+/** Bầu Cua tối đa 4 người, Ma Sói theo số người chủ phòng chọn. */
+function seatLimit(room: { gameType: string; board: string }): number {
+  return room.gameType === "WEREWOLF" ? roomSize(JSON.parse(room.board)) : 4;
+}
 
 export async function POST(req: Request) {
   try {
@@ -38,11 +46,11 @@ export async function POST(req: Request) {
 
     // Kiểm tra xem đã có trong phòng chưa
     if (isMultiplayerRoom) {
-      if (room.playerOId === playerId || room.player3Id === playerId || room.player4Id === playerId) {
+      if (seatedIds(room).includes(playerId)) {
         return NextResponse.json(toClientRoom(room, playerId));
       }
       // Nếu phòng đã đầy hoặc không ở trạng thái WAITING
-      const isFull = room.playerOId && room.player3Id && room.player4Id;
+      const isFull = seatedIds(room).length >= seatLimit(room);
       if (room.status !== "WAITING" || isFull) {
         return NextResponse.json({ error: "Phòng game này đã đầy hoặc không còn khả dụng" }, { status: 400 });
       }
@@ -74,7 +82,7 @@ export async function POST(req: Request) {
       // Đọc lại sau khi khóa, để hai người vào cùng lúc không chiếm chung một chỗ
       await lockRoom(tx, roomId);
       const room = await tx.gameRoom.findUniqueOrThrow({ where: { id: roomId } });
-      const alreadyIn = [room.playerXId, room.playerOId, room.player3Id, room.player4Id].includes(playerId);
+      const alreadyIn = seatedIds(room).includes(playerId);
       if (alreadyIn) return room;
       if (room.status !== "WAITING" || (!isMultiplayerRoom && room.playerOId)) {
         throw new Error("Phòng game này đã đầy hoặc không còn khả dụng");
@@ -85,13 +93,9 @@ export async function POST(req: Request) {
       }
 
       if (isMultiplayerRoom) {
-        let joinField: "playerOId" | "player3Id" | "player4Id" | null = null;
-        if (!room.playerOId) joinField = "playerOId";
-        else if (!room.player3Id) joinField = "player3Id";
-        else if (!room.player4Id) joinField = "player4Id";
-
-        if (!joinField) {
-          throw new Error("ROOM_FULL");
+        const seated = seatedIds(room);
+        if (seated.length >= seatLimit(room)) {
+          throw new Error("Phòng đã đủ người");
         }
 
         let boardObj: any = {};
@@ -102,15 +106,7 @@ export async function POST(req: Request) {
         if (room.gameType === "WEREWOLF") {
           if (!boardObj.players) boardObj.players = [];
           if (!boardObj.players.some((p: any) => p.id === playerId)) {
-            boardObj.players.push({
-              id: playerId,
-              username: profile.username,
-              avatar: profile.avatarUrl || "avatar_chicken.png",
-              isBot: false,
-              alive: true,
-              ready: false,
-              marked: false
-            });
+            boardObj.players.push(lobbyPlayer(profile));
           }
         } else {
           // Bầu cua
@@ -128,7 +124,7 @@ export async function POST(req: Request) {
         return await tx.gameRoom.update({
           where: { id: roomId },
           data: {
-            [joinField]: playerId,
+            ...seatData([...seated, playerId]),
             board: JSON.stringify(boardObj)
           },
         });

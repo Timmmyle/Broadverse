@@ -1,17 +1,16 @@
 import { WerewolfState } from "./types";
-import { ELO_REWARDS, GOLD_EGGS_REWARDS } from "./constants";
+import { ELO_REWARDS } from "./constants";
 
 export interface RewardResult {
   playerId: string;
   username: string;
   role: string;
   eloChange: number;
-  eggsGained: number;
   isMvp: boolean;
 }
 
 /**
- * Calculates ELO and Gold Eggs rewards for all players, and identifies the MVP.
+ * Calculates ELO changes for all players, and identifies the MVP.
  */
 export function calculateRewards(state: WerewolfState): RewardResult[] {
   if (state.status !== "FINISHED" || !state.winner) {
@@ -79,18 +78,9 @@ export function calculateRewards(state: WerewolfState): RewardResult[] {
     const won = (isWolf && state.winner === "WEREWOLF") || (!isWolf && state.winner === "VILLAGE");
 
     let eloChange = 0;
-    let eggsGained = 0;
 
     if (!p.isBot) {
       eloChange = won ? ELO_REWARDS.WIN : ELO_REWARDS.LOSE;
-      if (state.settings?.bet > 0) {
-        eggsGained = won ? GOLD_EGGS_REWARDS.WIN : GOLD_EGGS_REWARDS.LOSE;
-        if (p.id === mvpId) {
-          eggsGained += GOLD_EGGS_REWARDS.MVP_BONUS;
-        }
-      } else {
-        eggsGained = 0;
-      }
     }
 
     return {
@@ -98,7 +88,6 @@ export function calculateRewards(state: WerewolfState): RewardResult[] {
       username: p.username,
       role,
       eloChange,
-      eggsGained,
       isMvp: p.id === mvpId,
     };
   });

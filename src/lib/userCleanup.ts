@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { refundOpenRoomsOf } from "@/lib/roomRefund";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { hasPlayer } from "@/lib/roomSeats";
 
 export interface CleanupResult {
   deletedCount: number;
@@ -78,16 +79,7 @@ export async function cleanupInactiveGuestUsers(daysThreshold: number = 7): Prom
   });
 
   await refundOpenRoomsOf(guestIds);
-  await prisma.gameRoom.deleteMany({
-    where: {
-      OR: [
-        { playerXId: { in: guestIds } },
-        { playerOId: { in: guestIds } },
-        { player3Id: { in: guestIds } },
-        { player4Id: { in: guestIds } },
-      ],
-    },
-  });
+  await prisma.gameRoom.deleteMany({ where: hasPlayer(guestIds) });
 
   await prisma.matchHistory.deleteMany({
     where: {

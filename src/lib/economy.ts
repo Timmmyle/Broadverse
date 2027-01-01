@@ -46,12 +46,9 @@ export function splitWerewolfPot(wager: number, humanCount: number, humanWinnerI
   return Object.fromEntries(humanWinnerIds.map((id) => [id, share]));
 }
 
-/** Trứng đang bị giữ trong một phòng chưa kết thúc, theo từng người chơi thật. */
-export function stakesToRefund(room: {
-  gameType: string; wager: number; board: string;
-  playerXId: string; playerOId: string | null; player3Id: string | null; player4Id: string | null;
-}): Record<string, number> {
-  const isHuman = (id: string | null): id is string => !!id && id !== "bot" && !id.startsWith("bot_");
+/** Trứng đang bị giữ trong một phòng chưa kết thúc, theo từng người chơi thật trong playerIds. */
+export function stakesToRefund(room: { gameType: string; wager: number; board: string }, playerIds: string[]): Record<string, number> {
+  const isHuman = (id: string) => id !== "bot" && !id.startsWith("bot_");
 
   if (room.gameType === "BAU_CUA") {
     // Bầu Cua trừ Trứng lúc đặt cửa, và chỉ còn giữ khi chưa lắc
@@ -67,6 +64,5 @@ export function stakesToRefund(room: {
   }
 
   if (room.wager <= 0) return {};
-  const ids = [room.playerXId, room.playerOId, room.player3Id, room.player4Id].filter(isHuman);
-  return Object.fromEntries(ids.map((id) => [id, room.wager]));
+  return Object.fromEntries(playerIds.filter(isHuman).map((id) => [id, room.wager]));
 }

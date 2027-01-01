@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { lockRoom, type Tx } from "@/lib/dbLock";
 import { stakesToRefund } from "@/lib/economy";
+import { hasPlayer, seatedIds } from "@/lib/roomSeats";
 
 const STALE_MS = 30 * 60 * 1000;
 
@@ -8,7 +9,7 @@ type OpenRoom = NonNullable<Awaited<ReturnType<Tx["gameRoom"]["findUnique"]>>>;
 
 /** Hoàn cược cho mọi người rồi đóng phòng. Gọi sau khi đã lockRoom và chắc chắn phòng chưa FINISHED. */
 export async function closeRoomWithRefund(tx: Tx, room: OpenRoom) {
-  for (const [userId, amount] of Object.entries(stakesToRefund(room))) {
+  for (const [userId, amount] of Object.entries(stakesToRefund(room, seatedIds(room)))) {
     await tx.user.updateMany({ where: { id: userId }, data: { eggs: { increment: amount } } });
   }
   // Bầu Cua chạy theo trạng thái trong board, nên phải xóa cược ở đó, nếu không vẫn lắc được để nhận thưởng
@@ -35,9 +36,7 @@ async function refundRoom(roomId: string, stillEligible: (room: OpenRoom) => boo
 
 /** Tìm phòng của những người này (bỏ trống = tất cả). */
 function ofPlayers(userIds?: string[]) {
-  if (!userIds) return {};
-  const id = { in: userIds };
-  return { OR: [{ playerXId: id }, { playerOId: id }, { player3Id: id }, { player4Id: id }] };
+  return userIds ? hasPlayer(userIds) : {};
 }
 
 /** Đóng và hoàn cược các phòng không có hoạt động nào trong 30 phút. Trả về mã các phòng đã đóng. */

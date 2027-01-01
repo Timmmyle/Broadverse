@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { lockRoom } from "@/lib/dbLock";
 import { closeRoomWithRefund } from "@/lib/roomRefund";
+import { seatData, seatedIds } from "@/lib/roomSeats";
 
 /**
  * Rời phòng chờ và nhận lại tiền cược. Trận đã bắt đầu thì không làm gì (dùng đầu hàng).
@@ -29,9 +30,9 @@ export async function POST(req: Request) {
       }
 
       // Ma Sói: chỉ người này rời đi, những người còn lại vẫn ở phòng chờ
-      const rest = [room.playerXId, room.playerOId, room.player3Id, room.player4Id].filter((id): id is string => !!id && id !== user.id);
-      const inRoom = [room.playerXId, room.playerOId, room.player3Id, room.player4Id].includes(user.id);
-      if (!inRoom) return false;
+      const seated = seatedIds(room);
+      if (!seated.includes(user.id)) return false;
+      const rest = seated.filter((id) => id !== user.id);
       if (rest.length === 0) {
         await closeRoomWithRefund(tx, room);
         return true;
@@ -43,13 +44,8 @@ export async function POST(req: Request) {
       }
       await tx.gameRoom.update({
         where: { id: roomId },
-        data: {
-          playerXId: rest[0], // chủ phòng rời thì người kế tiếp làm chủ
-          playerOId: rest[1] ?? null,
-          player3Id: rest[2] ?? null,
-          player4Id: null,
-          board: JSON.stringify(board),
-        },
+        // Chủ phòng rời thì người kế tiếp làm chủ
+        data: { ...seatData(rest), board: JSON.stringify(board) },
       });
       return true;
     });

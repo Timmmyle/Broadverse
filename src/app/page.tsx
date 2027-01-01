@@ -8,6 +8,7 @@ import GameRoomView from "@/components/GameRoomView";
 import { useSearchParams } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { useAlert } from "@/components/providers/AlertProvider";
+import { findRoomToRestore } from "@/lib/lobbyRoom";
 
 function HomeContent() {
   const { profile, loading, refreshProfile } = useAuth();
@@ -77,21 +78,14 @@ function HomeContent() {
     const checkActiveMatch = async () => {
       setRestoringMatch(true);
       try {
-        const res = await fetch("/api/match/active");
-        if (res.ok) {
-          const data = await res.json();
-          if (data.room) {
-            // Khôi phục phòng đấu đang PLAYING
-            const restoredMode = data.room.gameType === "BAI_GA"
-              ? "FRIEND"
-              : (data.room.wager > 0 ? "FRIEND" : "RANDOM");
-            setGameConfig({
-              gameType: data.room.gameType as any,
-              mode: restoredMode as any,
-              details: { roomId: data.room.id },
-            });
-            setScreen("GAME");
-          }
+        const restored = await findRoomToRestore();
+        if (restored) {
+          setGameConfig({
+            gameType: restored.room.gameType as any,
+            mode: restored.mode,
+            details: { roomId: restored.room.id },
+          });
+          setScreen("GAME");
         }
       } catch (err) {
         console.error("Lỗi phục hồi trận:", err);
@@ -167,6 +161,11 @@ function HomeContent() {
     setScreen("GAME");
   };
 
+  // Chơi lại cùng nhóm: chuyển sang phòng mới
+  const handleChangeRoom = (roomId: string) => {
+    setGameConfig((config) => config && { ...config, mode: "FRIEND", details: { roomId } });
+  };
+
   // Quay lại sảnh chính
   const handleBackToLobby = () => {
     // Rời phòng chờ thì nhận lại cược ngay; server bỏ qua nếu trận đã bắt đầu
@@ -196,6 +195,7 @@ function HomeContent() {
             mode={gameConfig.mode}
             details={gameConfig.details}
             onBack={handleBackToLobby}
+            onChangeRoom={handleChangeRoom}
           />
         )
       )}

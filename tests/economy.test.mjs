@@ -28,16 +28,16 @@ test("hũ Ma Sói không bao giờ trả quá số đã góp", () => {
 });
 
 test("hoàn cược đúng người, đúng số, không hoàn cho bot", () => {
-  const room = { gameType: "CARO", wager: 50, board: "", playerXId: "a", playerOId: "b", player3Id: null, player4Id: null };
-  assert.deepEqual(stakesToRefund(room), { a: 50, b: 50 });
-  assert.deepEqual(stakesToRefund({ ...room, playerOId: "bot" }), { a: 50 });
-  assert.deepEqual(stakesToRefund({ ...room, wager: -50 }), {});
+  const room = { gameType: "CARO", wager: 50, board: "" };
+  assert.deepEqual(stakesToRefund(room, ["a", "b"]), { a: 50, b: 50 });
+  assert.deepEqual(stakesToRefund(room, ["a", "bot"]), { a: 50 });
+  assert.deepEqual(stakesToRefund({ ...room, wager: -50 }, ["a", "b"]), {});
 });
 
 test("Bầu Cua chỉ hoàn tiền đã đặt và chưa lắc", () => {
   const bets = { a: { 1: 30, 2: 20 }, b: { 3: 0 }, bot_1: { 1: 99 } };
-  const room = { gameType: "BAU_CUA", wager: 100, playerXId: "a", playerOId: "b", player3Id: null, player4Id: null };
-  assert.deepEqual(stakesToRefund({ ...room, board: JSON.stringify({ status: "BETTING", bets }) }), { a: 50 });
-  assert.deepEqual(stakesToRefund({ ...room, board: JSON.stringify({ status: "RESULT", bets }) }), {});
-  assert.deepEqual(stakesToRefund({ ...room, board: "hỏng" }), {});
+  const room = { gameType: "BAU_CUA", wager: 100 };
+  assert.deepEqual(stakesToRefund({ ...room, board: JSON.stringify({ status: "BETTING", bets }) }, ["a", "b"]), { a: 50 });
+  assert.deepEqual(stakesToRefund({ ...room, board: JSON.stringify({ status: "RESULT", bets }) }, ["a", "b"]), {});
+  assert.deepEqual(stakesToRefund({ ...room, board: "hỏng" }, ["a", "b"]), {});
 });

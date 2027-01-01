@@ -34,28 +34,27 @@ export const GAMES_SEO_LIST: GameSeoInfo[] = [
     description: "Chơi Ma Sói online miễn phí cùng bạn bè trên Vuiga. Tạo phòng chơi ngay trên trình duyệt với các vai trò Dân Làng, Tiên Tri, Bảo Vệ, Sói tinh xảo.",
     tagline: "Đấu trí cân não, tìm ra kẻ ẩn mình dưới ánh trăng",
     intro: "Ma Sói (Werewolf) là một trong những board game nhập vai, ẩn vai trò kinh đoán nhất thế giới. Tại Vuiga, chúng tôi tái hiện lại không khí bí ẩn của ngôi làng ma sói bằng hệ thống chơi trực tuyến mượt mà, hỗ trợ realtime chat và giao diện tối ưu cho cả máy tính lẫn điện thoại.",
-    playerCount: "Từ 4 đến 15 người chơi",
+    playerCount: "6 đến 12 người chơi (thiếu người có bot vào thay)",
     rules: [
-      "Trò chơi chia làm hai phe chính: Dân Làng (village) và Ma Sói (werewolves). Ngoài ra có thể có thêm phe thứ ba độc lập.",
-      "Phe Ma Sói cố gắng ẩn mình vào ban ngày và chọn giết một người dân vào ban đêm.",
+      "Mỗi ván có 6 đến 12 người, chia làm hai phe: bầy Ma Sói, và phe Dân Làng gồm Tiên Tri, Bảo Vệ và Dân Làng. Càng đông người càng nhiều Sói.",
+      "Ma Sói ẩn mình vào ban ngày. Mỗi đêm, bầy Sói bí mật đánh dấu một người, và đêm sau người đó bị giết nếu không được Bảo Vệ che.",
       "Phe Dân Làng sử dụng suy luận và thông tin từ các chức năng đặc biệt để tìm ra và biểu quyết treo cổ Ma Sói vào ban ngày.",
       "Trò chơi kết thúc khi toàn bộ Ma Sói bị tiêu diệt (Dân Làng thắng), hoặc số lượng Ma Sói bằng số lượng người dân còn sống (Ma Sói thắng)."
     ],
     roles: [
-      { name: "Ma Sói", description: "Vào ban đêm, cùng đồng bọn chọn một người dân để tiêu diệt." },
+      { name: "Ma Sói", description: "Mỗi đêm cùng bầy đánh dấu một người, đêm sau người đó bị giết. Ban đêm bầy Sói nhắn riêng được với nhau." },
       { name: "Dân Làng", description: "Không có chức năng đặc biệt ban đêm, thảo luận và bỏ phiếu tìm Sói vào ban ngày." },
       { name: "Tiên Tri", description: "Mỗi đêm có thể soi vai trò của một người chơi bất kỳ để biết họ là Dân hay Sói." },
-      { name: "Bảo Vệ", description: "Mỗi đêm chọn bảo vệ một người khỏi sự tấn công của Sói (không được bảo vệ một người 2 đêm liên tiếp)." },
-      { name: "Phù Thủy", description: "Sở hữu 2 bình thuốc quý: một bình cứu người chết ban đêm, một bình độc tiêu diệt một người." }
+      { name: "Bảo Vệ", description: "Mỗi đêm chọn bảo vệ một người khỏi sự tấn công của Sói (không được bảo vệ một người 2 đêm liên tiếp)." }
     ],
     howToPlay: [
-      "Bước 1: Bấm nút 'Chơi Ma Sói ngay' phía trên để đăng nhập nhanh.",
-      "Bước 2: Chọn chế độ tạo phòng hoặc tham gia phòng bằng mã từ bạn bè.",
-      "Bước 3: Chọn số lượng người chơi và bắt đầu ván đấu đầy kịch tính."
+      "Bước 1: Bấm nút 'Tạo phòng mời bạn' trên trang này, không cần đăng ký tài khoản.",
+      "Bước 2: Gửi link mời cho bạn bè, bạn của bạn bấm vào link là vào thẳng phòng.",
+      "Bước 3: Chủ phòng chọn số người, thời gian thảo luận rồi bắt đầu. Chỗ trống sẽ có bot vào thay."
     ],
     faqs: [
       { q: "Chơi Ma Sói online trên Vuiga có cần tải app không?", a: "Không, Vuiga chạy hoàn toàn trên trình duyệt web (Safari, Chrome, Edge, Firefox), bạn chỉ cần vào link và chơi ngay." },
-      { q: "Số lượng người chơi tối thiểu là bao nhiêu?", a: "Hệ thống hỗ trợ chơi từ nhóm nhỏ 4 người chơi cùng bot hoặc bạn bè cho tới các phòng lớn 15 người." },
+      { q: "Số lượng người chơi tối thiểu là bao nhiêu?", a: "Mỗi ván có 6 đến 12 người chơi. Bạn có thể chơi một mình, phần còn thiếu sẽ do bot vào thay và luôn được ghi rõ là bot." },
       { q: "Có mất phí khi tạo phòng chơi cùng bạn bè không?", a: "Hoàn toàn miễn phí! Bạn có thể tạo phòng chơi không giới hạn số trận." }
     ],
     anchorText: "Chơi Ma Sói Online",

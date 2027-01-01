@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { toClientRoom } from "@/lib/roomView";
+import { hasPlayer } from "@/lib/roomSeats";
 
 export async function GET() {
   try {
@@ -18,7 +19,8 @@ export async function GET() {
         status: "PLAYING",
         OR: [
           { playerXId: user.id },
-          { playerOId: user.id }
+          { playerOId: user.id },
+          { gameType: "WEREWOLF", ...hasPlayer([user.id]) }
         ]
       },
       orderBy: { updatedAt: "desc" } // Lấy phòng cờ mới nhất nếu có nhiều phòng

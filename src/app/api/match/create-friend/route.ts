@@ -4,6 +4,8 @@ import { payStake } from "@/lib/dbLock";
 import { setEggReason } from "@/lib/eggLedger";
 import { NextResponse } from "next/server";
 import { parseWager } from "@/lib/economy";
+import { createLobbyState, lobbyPlayer } from "@/lib/werewolf/lobby";
+import { DEFAULT_SIZE } from "@/lib/werewolf/constants";
 
 export async function POST(req: Request) {
   try {
@@ -73,39 +75,7 @@ export async function POST(req: Request) {
         history: []
       });
     } else if (gameType === "WEREWOLF") {
-      initialBoard = JSON.stringify({
-        version: 1,
-        status: "WAITING",
-        phase: "LOBBY",
-        round: 0,
-        phaseEndsAt: 0,
-        winner: null,
-        players: [
-          {
-            id: creatorId,
-            username: profile.username,
-            avatar: profile.avatarUrl || "avatar_chicken.png",
-            isBot: false,
-            alive: true,
-            ready: false,
-            marked: false
-          }
-        ],
-        secret: {
-          roles: {},
-          markedTarget: null,
-          guardTarget: null,
-          lastGuardTarget: null,
-          seerInspections: {}
-        },
-        votes: {},
-        chat: [],
-        logs: [],
-        settings: {
-          bet: numericWager,
-          mode: "FRIEND"
-        }
-      });
+      initialBoard = JSON.stringify(createLobbyState(lobbyPlayer(profile, true), { bet: numericWager, mode: "FRIEND", size: DEFAULT_SIZE }));
     } else if (gameType === "O_AN_QUAN") {
       const { createInitialGameState } = await import("@/lib/oAnQuanEngine");
       initialBoard = JSON.stringify(createInitialGameState());

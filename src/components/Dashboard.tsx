@@ -2043,7 +2043,7 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                               BATTLESHIP: "Battleship",
                               BAU_CUA: "Bau Cua (Dice)",
                               O_AN_QUAN: "O An Quan (Mancala)",
-                              WEREWOLF: lang === "vi" ? "Ma Sói 4 Người" : "Werewolf 4 Players",
+                              WEREWOLF: lang === "vi" ? "Ma Sói 8 Người" : "Werewolf 8 Players",
                               BAI_GA: lang === "vi" ? "Gà Chiến 1v1" : "Chicken Cards 1v1",
                             };
 

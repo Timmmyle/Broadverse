@@ -1764,6 +1764,13 @@ export default function Dashboard({ onSelectGame, initialGame }: DashboardProps)
                     <p className="text-[12px] text-[#FF9F0A] mt-2 uppercase font-mono">
                       Game: {matchmaking.gameType === "CARO" ? "Gomoku" : matchmaking.gameType} | {lang === "vi" ? "Cược" : "Wager"}: {matchmaking.wager} Coin
                     </p>
+                    {matchmaking.gameType === "WEREWOLF" && (
+                      <p className="text-[12px] text-[#F3E5AB]/75 mt-2">
+                        {lang === "vi"
+                          ? "Ván 8 người, 2 Sói. Sau vài giây còn thiếu người thì bot vào thay và ván không tính cược."
+                          : "8 players, 2 wolves. After a few seconds bots fill empty seats and no wager is taken."}
+                      </p>
+                    )}
                   </div>
                   <button onClick={handleCancelMatchmaking} className="pixel-btn pixel-btn-red py-2 px-6 uppercase text-[12px]">
                     {lang === "vi" ? "Hủy tìm trận" : "Cancel Matchmaking"}

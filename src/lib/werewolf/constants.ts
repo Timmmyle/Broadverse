@@ -16,7 +16,7 @@ export const PHASE_DURATIONS: Record<GamePhase, number> = {
 export const ROOM_SIZES = [6, 7, 8, 9, 10, 11, 12];
 export const DEFAULT_SIZE = 8;
 
-/** Số Sói theo số người. Mức 4 người chỉ còn cho phòng ghép ngẫu nhiên và phòng của bản cũ. */
+/** Số Sói theo số người. Mức 4 người chỉ còn cho phòng của bản cũ. */
 const WOLVES: Record<number, number> = { 4: 1, 6: 2, 7: 2, 8: 2, 9: 2, 10: 3, 11: 3, 12: 3 };
 export const wolfCount = (size: number) => WOLVES[size] ?? 1;
 
